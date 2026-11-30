@@ -2204,10 +2204,7 @@ body.in-travel .sheet.trip-full:not(.on){transform:translate3d(0,110%,0)}
       <div class="hc-top"><span class="hc-label" id="spLabel">Spent this month</span><span class="hc-badge" id="insBadge"></span></div>
       <div class="hc-amt num"><small>Rs</small><span id="cVal">0</span></div>
       <div class="hc-sub" id="cSub"></div>
-      <div class="hc-flow">
-        <div><span>Came in</span><b class="num" id="inc">0</b></div>
-      </div>
-      <div class="hc-bals" id="hcBals"></div>
+            <div class="hc-bals" id="hcBals"></div>
       <div class="hc-accts" id="balAccts"></div>
     </div>
     <div class="gym-home" id="gymHome" hidden></div>
@@ -2304,7 +2301,7 @@ body.in-travel .sheet.trip-full:not(.on){transform:translate3d(0,110%,0)}
 <script>
 (function(){
 "use strict";
-const APP_VERSION = "7.3.123";
+const APP_VERSION = "7.3.124";
 
 
 /* ===== auto-update: iPhone keeps old copies, so check a tiny version file every launch ===== */
@@ -2415,13 +2412,14 @@ const CATS = {
   "Other":        {i:"dots",  c:"#9DA297", k:[]},
   "Paid back":    {i:"back",  c:"#9EE6C6", k:[]},
   "Income":       {i:"income",c:"#CDF46A", k:[]},
+  "Interest":     {i:"income",c:"#9EE6C6", k:[]},
   "Fixed deposit":{i:"bank",  c:"#7FD6FF", k:[]}
 };
 const PICK = ["Eating out","Groceries","Fuel","Transport","Day out","Fitness","Fun","Shopping","Personal care","Subscriptions","Bills","My Health","Parents’ Health","Education","Cash","Transfers"];
 const SPEND = PICK.concat(["Other"]);
 const catLabel=c=>c==="Other"?"Not sorted yet":c==="Health"?"My Health":c;
 const pocketCat=t=>t.cat==="Health"?"My Health":t.cat; // Legacy Health stays in storage.
-const NOT_SPENDING = new Set(["Transfers","Fixed deposit","Income","Paid back","Cash"]);
+const NOT_SPENDING = new Set(["Transfers","Fixed deposit","Income","Interest","Paid back","Cash"]);
 // All spending (including electricity and other Bills) can have actual repayments.
 // Bank debits remain the full amount; the effective personal cost uses linked receipts.
 const canSplitExpense = t => !!t && live(t) && t.type==="out" && !NOT_SPENDING.has(t.cat);
@@ -2487,7 +2485,7 @@ function deletePayment(id){
 
 /* =============== SMS parser =============== */
 function rateFor(cur){ return cur==="LKR" ? 1 : (cur==="AUD"&&live(S.cfg.audBankBalance)&&Number(S.cfg.audBankBalance.rate)>0?Number(S.cfg.audBankBalance.rate):(S.rate[cur] || 0)); }
-const PARSER_VERSION = 20;
+const PARSER_VERSION = 21;
 const HOTLINES = {"0112462462":"HNB","0112353353":"ComBank"};
 // The one HNB current account is ending 19 (0180***3219).
 // Never make a second HNB balance tile for another masked/blank SMS suffix.
@@ -2682,7 +2680,11 @@ function guessCat(t){
   if(t.type==="in"){
     if(/own ?a\/?c|own account|\bfcy\b|conversion/i.test(t.raw||""))return "Transfers";
     if(t.isPerson)return "Paid back";
-    if(/\b(?:salary|payroll|interest|dividend|refund|reversal|cashback|insurance|pension)\b/i.test((t.raw||"")+" "+t.merchant))return "Income";
+    // Only bank-interest-specific credit descriptions become Interest.
+    const interestText=(t.merchant||"")+" "+(t.where||"");
+    if(/\b(?:interest|int\.?\s*(?:credit|paid|payment|earned)|savings\s*interest|deposit\s*interest)\b/i.test(interestText)
+      || /\b(?:interest\s+(?:credited|paid|earned)|interest\s+on\s+(?:savings|deposit|account)|(?:savings|deposit)\s+interest)\b/i.test(t.raw||""))return "Interest";
+    if(/\b(?:salary|payroll|dividend|refund|reversal|cashback|insurance|pension)\b/i.test((t.raw||"")+" "+t.merchant))return "Income";
     return "Other"; // Do not silently turn an unknown reimbursement into income.
   }
   if(t.isTransfer) return "Transfers";
@@ -3226,9 +3228,9 @@ function unsorted(){ return txList().filter(isUnsorted); }
 function openSort(id){
   const t=S.tx[id]; if(!t) return; let cat=null;
   const left=unsorted().length;
-  openSheet('<h2>'+(t.type==="in"?"Money received — what was it?":"Which category?")+'</h2><div class="note">'+(left>1?left+' payments to sort · ':'')+(t.type==="in"?"Choose Paid back for a repayment or Income for actual earnings.":"Pick one. It’s remembered for this shop.")+'</div>'+
+  openSheet('<h2>'+(t.type==="in"?"Money received — what was it?":"Which category?")+'</h2><div class="note">'+(left>1?left+' payments to sort · ':'')+(t.type==="in"?"Choose Paid back for repayments, Interest for bank interest, or Income for earnings.":"Pick one. It’s remembered for this shop.")+'</div>'+
     '<div class="sortcard"><b>'+esc(t.merchant)+'</b><span class="num">−'+(t.cur==="LKR"?"Rs ":esc(t.cur)+" ")+fmt(t.amount,t.cur==="LKR"?0:2)+' · '+new Date(t.ts).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})+(t.bank&&t.bank!=="Bank"?' · '+esc(t.bank):'')+'</span></div>'+
-    catPicker(t.type==="in"?["Paid back","Income","Transfers"]:PICK.concat(["Fixed deposit","Other"]),null)+
+    catPicker(t.type==="in"?["Paid back","Income","Interest","Transfers"]:PICK.concat(["Fixed deposit","Other"]),null)+
     (t.type==="in"?"":gymPicker(t,null))+
     '<label class="chk"><input type="checkbox" id="srem" checked> Always use this for '+esc(t.merchant)+'</label>'+
     '<div class="btns"><button class="btn" id="sSave" style="flex:1">Save</button><button class="btn soft" id="sLater">Later</button></div>'+
@@ -3376,12 +3378,10 @@ function renderHome(){
   $("gymHome").hidden=true;
   const all=txList(), mt=all.filter(inMonth);
   const out=mt.filter(t=>t.type==="out"&&!NOT_SPENDING.has(t.cat));
-  const inc=pocketIncome(month.getFullYear(),month.getMonth());
   const back=mt.filter(isLooseBack).reduce((s,t)=>s+lkrOf(t),0);
   const spent=monthSpend(month.getFullYear(),month.getMonth()).total;
   const net=spent;
 
-  const left=inc-spent;
   const by={}; out.forEach(t=>pocketCategoryShares(t).forEach(a=>by[a.cat]=(by[a.cat]||0)+a.amount));
   const rows=Object.entries(by).sort((a,b)=>b[1]-a[1]);
   const mName=month.toLocaleDateString("en-GB",{month:"long"});
@@ -3389,15 +3389,13 @@ function renderHome(){
   const days=isCur?Math.max(1,Math.floor((now-periodStart)/86400000)+1):Math.max(1,Math.round((periodEnd-periodStart)/86400000));
   const pm=new Date(month.getFullYear(),month.getMonth()-1,1), pv=monthSpend(pm.getFullYear(),pm.getMonth()).total;
 
-  // lime hero: spent on top, balance + came in below
+  // lime hero: spending and account balances; no redundant incoming-total tile
   $("spLabel").textContent="Spent in "+month.toLocaleDateString("en-GB",{month:"long"})+" ("+month.getFullYear()+")";
   $("cVal").textContent=fmt(Math.round(net)); $("cVal").dataset.count=Math.round(net);
   $("cSub").textContent=out.length?out.length+" payments · "+rs(net/days)+" a day":"No spending yet";
   let badge=""; if(net&&pv){ const d=Math.round((net-pv)/pv*100); badge=(d>0?"↑ ":"↓ ")+Math.abs(d)+"% vs "+pm.toLocaleDateString("en-GB",{month:"short"}); }
   $("insBadge").textContent=badge;
   const fx=balances().filter(b=>b.cur!=="LKR"&&b.bank!=="Cash"), accs=mainAccounts().filter(a=>a.bank!=="Cash");
-  $("inc").textContent=fmt(Math.round(inc)); $("inc").dataset.count=Math.round(inc);
-  document.querySelector(".hc-flow").style.gridTemplateColumns="1fr";
   $("hcBals").innerHTML=accs.map(accTile).join("");
   $("hcBals").style.gridTemplateColumns=accs.length>1?"repeat(2,minmax(0,1fr))":"1fr";
   $("hcBals").hidden=!accs.length;
@@ -3768,7 +3766,7 @@ function renderActivity(){
   $("achips").hidden=al.length<2;
   $("achips").innerHTML='<button class="chip'+(accFilter==="all"?' on':'')+'" data-a="all">All accounts</button>'+al.map(a=>'<button class="chip'+(accFilter===a.k?' on':'')+'" data-a="'+esc(a.k)+'">'+esc(a.name)+'</button>').join("");
   $("achips").querySelectorAll(".chip").forEach(b=>b.onclick=()=>{ accFilter=b.dataset.a; renderActivity(); });
-  const opts=["All","Spending","Cash movements","Income","Paid back","Fixed deposit"];
+  const opts=["All","Spending","Cash movements","Income","Interest","Paid back","Fixed deposit"];
   $("fchips").innerHTML=opts.map(o=>'<button class="chip'+(o===filter?' on':'')+'" data-f="'+esc(o)+'">'+esc(o)+'</button>').join("");
   $("fchips").querySelectorAll(".chip").forEach(b=>b.onclick=()=>{filter=b.dataset.f; renderActivity();});
   const q=$("q").value.trim().toLowerCase();
@@ -3778,7 +3776,8 @@ function renderActivity(){
   if(accFilter!=="all") list=list.filter(t=>accKey(t)===accFilter);
   if(filter==="Spending") list=list.filter(t=>t.type==="out"&&!NOT_SPENDING.has(t.cat));
   else if(filter==="Cash movements") list=list.filter(t=>isCashWithdrawal(t)||t.bank==="Cash");
-  else if(filter==="Income") list=list.filter(t=>t.type==="in"&&t.cat!=="Paid back");
+  else if(filter==="Income") list=list.filter(t=>t.type==="in"&&t.cat==="Income");
+  else if(filter==="Interest") list=list.filter(t=>t.type==="in"&&t.cat==="Interest");
   else if(filter==="Paid back") list=list.filter(t=>t.cat==="Paid back");
   else if(filter==="Fixed deposit") list=list.filter(t=>t.cat==="Fixed deposit");
   if(q) list=list.filter(t=>(t.merchant+" "+(t.note||"")+" "+t.bank+" "+pocketCategoryNames(t)).toLowerCase().includes(q));
@@ -3991,7 +3990,7 @@ function openTx(id,edit){
   const t=S.tx[id]; if(!t) return; let cat=pocketCat(t);
   const topOpts=(t.type==="out"&&t.balance!=null)?sideAccounts().filter(k=>k.split("|")[0]!==t.bank||k.split("|")[1]!==t.acct):[];
   let topSel=t.topup||"";
-  const cats = t.type==="in"?["Income","Paid back","Transfers"]:[...PICK,"Fixed deposit","Other"];
+  const cats = t.type==="in"?["Income","Interest","Paid back","Transfers"]:[...PICK,"Fixed deposit","Other"];
   const banks=["ComBank","Sampath","HNB","BOC","CommBank AU","Bank","Manual"];
   if(!banks.includes(t.bank)) banks.unshift(t.bank);
   const accName=t.bank==="Cash"?"Cash":(t.bank&&t.bank!=="Bank"&&t.bank!=="Manual")?t.bank+(t.acct?" ••"+t.acct:""):(t.bank==="Manual"?"Added by hand":"Unknown account");
@@ -4083,7 +4082,7 @@ function openAdd(cashOnly=false){
     mainAccounts().concat(balances()).forEach(a=>{ const k=a.key||(a.bank+"|"+(a.acct||"")); if(!seen.has(k)&&a.bank&&a.bank!=="Bank"){ seen.add(k); o.push({k,n:a.bank+(a.acct?" ••"+a.acct:"")}); } });
     return o; };
   const draw=()=>{
-    const cats = type==="in"?["Income","Paid back","Transfers"]:PICK;
+    const cats = type==="in"?["Income","Interest","Paid back","Transfers"]:PICK;
     if(cat && !cats.includes(cat)) cat=type==="in"?"Income":null;
     const accs=accOpts(); if(!accs.find(a=>a.k===acc)) acc="Cash|";
     const amtV=$("aamt")?$("aamt").value:"", nameV=$("aname")?$("aname").value:"";
@@ -4213,7 +4212,7 @@ function openSmsReview(id){
   const drawCats=()=>{
     const incoming=$("revType").value==="in";
     category=incoming?"Income":"Other";
-    $("revCat").innerHTML=catPicker(incoming?["Income","Paid back","Transfers"]:[...PICK,"Other"],category);
+    $("revCat").innerHTML=catPicker(incoming?["Income","Interest","Paid back","Transfers"]:[...PICK,"Other"],category);
     wirePicker(c=>category=c);
   };
   wirePicker(c=>category=c);
