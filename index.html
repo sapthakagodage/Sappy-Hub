@@ -2074,15 +2074,15 @@ body.in-travel .sheet.trip-full:not(.on){transform:translate3d(0,110%,0)}
 .lk-behalf-count{font-size:12px;font-weight:800;color:var(--pos);margin-top:9px}
 
 /* Only one concise reminder visible at a time; swipe or use arrows to browse. */
-.pocket-reminder-strip{display:flex;align-items:center;min-height:70px;background:var(--card);border:1px solid var(--line);border-radius:17px;box-shadow:var(--shadow);overflow:hidden;margin:2px 0 0}
-.pocket-reminder-nav{border:0;background:transparent;color:var(--ink);font-size:26px;flex:0 0 30px;height:66px;padding:0;display:grid;place-items:center}
+.pocket-reminder-strip{display:flex;align-items:center;min-height:88px;background:var(--card);border:1px solid var(--line);border-radius:17px;box-shadow:var(--shadow);overflow:hidden;margin:2px 0 0}
+.pocket-reminder-nav{border:0;background:transparent;color:var(--ink);font-size:26px;flex:0 0 34px;height:82px;padding:0;display:grid;place-items:center}
 .pocket-reminder-nav:disabled{opacity:.28}
-.pocket-reminder-slide{display:flex;gap:9px;align-items:center;min-width:0;flex:1;text-align:left;background:transparent;border:0;padding:10px 0;color:var(--ink);touch-action:pan-y}
+.pocket-reminder-slide{display:flex;gap:9px;align-items:center;min-width:0;flex:1;text-align:left;background:transparent;border:0;padding:14px 0;color:var(--ink);touch-action:pan-y}
 .pocket-reminder-glyph{flex:0 0 33px;width:33px;height:33px;display:grid;place-items:center;background:var(--card2);border-radius:10px;font-size:19px}
 .pocket-reminder-copy{display:block;flex:1;min-width:0}
-.pocket-reminder-copy b{display:block;font-size:12px;font-weight:850;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pocket-reminder-copy small{display:block;margin-top:3px;font-size:11px;line-height:1.35;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pocket-reminder-when{font-size:10px;white-space:nowrap;font-weight:800;color:var(--soft);max-width:76px;overflow:hidden;text-overflow:ellipsis}
+.pocket-reminder-copy b{display:block;font-size:14px;font-weight:850;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
+.pocket-reminder-copy small{display:block;margin-top:3px;font-size:12px;line-height:1.4;color:var(--soft);white-space:normal;overflow-wrap:anywhere}
+.pocket-reminder-when{font-size:11px;white-space:nowrap;font-weight:800;color:var(--soft);max-width:76px;overflow:hidden;text-overflow:ellipsis}
 .pocket-reminder-position{text-align:right;font-size:10px;font-weight:750;color:var(--soft);padding:3px 7px 4px}
 .pocket-reminder-animate{animation:pocketReminderFade .26s ease both}
 @keyframes pocketReminderFade{from{opacity:.45;transform:translateX(6px)}to{opacity:1;transform:translateX(0)}}
@@ -2304,7 +2304,7 @@ body.in-travel .sheet.trip-full:not(.on){transform:translate3d(0,110%,0)}
 <script>
 (function(){
 "use strict";
-const APP_VERSION = "7.3.122";
+const APP_VERSION = "7.3.123";
 
 
 /* ===== auto-update: iPhone keeps old copies, so check a tiny version file every launch ===== */
@@ -2487,7 +2487,7 @@ function deletePayment(id){
 
 /* =============== SMS parser =============== */
 function rateFor(cur){ return cur==="LKR" ? 1 : (cur==="AUD"&&live(S.cfg.audBankBalance)&&Number(S.cfg.audBankBalance.rate)>0?Number(S.cfg.audBankBalance.rate):(S.rate[cur] || 0)); }
-const PARSER_VERSION = 19;
+const PARSER_VERSION = 20;
 const HOTLINES = {"0112462462":"HNB","0112353353":"ComBank"};
 // The one HNB current account is ending 19 (0180***3219).
 // Never make a second HNB balance tile for another masked/blank SMS suffix.
@@ -2546,11 +2546,14 @@ function parseSms(raw){
   if(amount===null || !(amount>0)) return null;
 
   const L=s.toLowerCase();
-  let isFd = /(fixed deposit|\bfd\b|term deposit|for funding a\/?c|funding a\/?c)/.test(L);
+  const fdUplift = /(?:fixed|term)\s*deposit|\bfd\b|deposit\s*(?:matur|uplift|clos)|(?:matur|uplift|clos)(?:ed|e|ing|ure|ity)?\s*(?:fixed\s*)?deposit/i.test(L)
+    && /\b(?:uplift(?:ed|ing)?|matur(?:ed|ity)|clos(?:ed|ure)|liquidat(?:ed|ion)|withdrawn|proceeds|settlement)\b/i.test(L);
+  let isFd = fdUplift || /(fixed deposit|\bfd\b|term deposit|for funding a\/?c|funding a\/?c)/.test(L);
   const iC = L.search(/\b(credited|credit|deposited|deposit|received|salary|refund|reversal|reversed|cash ?back)\b/);
   const iD = L.search(/\b(debited|debit|purchase|spent|withdraw|payment|paid|txn at|transaction at|dr|pos|charged)\b/);
   let type = (iC>=0 && (iD<0 || iC<iD) && !isFd) ? "in" : "out";
   if(iC<0 && iD<0 && /\bcr\b/.test(L)) type="in";
+  if(fdUplift)type="in";
 
   // Commercial Bank debit card alerts can contain only a USD charge and no balance.
   const combankCard=/^dear cardholder,?\s*purchase at\s+(.+?)\s+for\s+(?:USD|US\$|LKR|RS\.?|AUD|A\$)\s*[\d,]+(?:\.\d{1,2})?\s+on\s+\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}/i.exec(s);
@@ -2569,6 +2572,7 @@ function parseSms(raw){
     if(parts.length) merchant=parts[0];
     if(/^\s*sal\b|salary/i.test(reason)) merchant="Salary";
     if(/funding/i.test(reason)){ isFd=true; isTransfer=false; }
+    if(fdUplift)isTransfer=false;
     if(isFd){ const to=reason.match(/a\/?c\s*[:#]?\s*[\dXx*]*?(\d{2})\b/i); merchant="Fixed deposit"+(to?" ••"+to[1]:""); }
     else if(isTransfer && /\btran\b|own/i.test(reason)){
       const to=reason.match(/a\/?c\s*[:#]?\s*[\dXx*]*?(\d{2})\b/i); merchant="Transfer"+(to?" to ••"+to[1]:"");
@@ -2667,7 +2671,7 @@ function parseSms(raw){
   const isPerson=type==="in"&&!isFd&&!ownCredit&&!clearlyBusiness&&
     (/\b(?:paid back|payback|reimburse(?:ment|d)?|repayment|split bill|shared expense)\b/i.test(s)||
       shortPayer||ceftPayback||personalName(reasonName||"")||personalName(locationName||"")||personalName(nm));
-  return {id:"s"+hashStr(s), src:"sms", raw:s, amount, cur, type, merchant, where, ts, bank, acct, balance, isFd, isTransfer, isPerson};
+  return {id:"s"+hashStr(s), src:"sms", raw:s, amount, cur, type, merchant, where, ts, bank, acct, balance, isFd, fdUplift, isTransfer, isPerson};
 }
 function guessCat(t){
   if(t.isFd) return "Fixed deposit";
@@ -2744,12 +2748,28 @@ function ingest(raw,allowRestore=false){
   p.cat=guessCat(p); p.lkr=p.amount*rateFor(p.cur); p.fx=rateFor(p.cur);
   const tk=topupFor(p); if(tk){ p.topup=tk; p.cat="Transfers"; const [tb,ta]=tk.split("|"); p.merchant="Top-up to "+tb+(ta?" ••"+ta:""); p.nameSet=true; }
   if(!put("tx",p))return {r:"error"};
-  if(p.isFd && p.type==="out"){
-    put("fd",{id:"f"+p.id, bank:p.bank, amount:p.amount, cur:p.cur, rate:0, start:ymd(p.ts), months:12, note:"From SMS"});
+  if(p.isFd && p.type==="out" && !S.fd["f"+p.id]){
+    const target=(p.where||"").match(/(?:funding|to)\s+a\/?c\s*[:#]?\s*([0-9Xx*]{4,24})/i);
+    put("fd",{id:"f"+p.id, bank:p.bank, amount:p.amount, cur:p.cur, rate:0, start:ymd(p.ts), months:12, note:"From SMS",ref:target?target[1].slice(-4):""});
   }
+  if(p.fdUplift && p.type==="in")reconcileFdUplift(p);
   return {r:"added",p};
 }
 
+// A fixed-deposit uplift moves principal back to savings; it is not new income.
+function reconcileFdUplift(t){
+  if(!t.fdUplift||t.type!=="in")return;
+  const candidates=Object.values(S.fd).filter(f=>live(f)&&f.bank===t.bank&&
+    (f.cur||"LKR")===(t.cur||"LKR")&&fromYmd(f.start)<=t.ts);
+  const ref=(t.where||"").match(/(?:a\/?c|deposit\s*(?:no|number)?)\s*[:#]?\s*([0-9Xx*]{4,24})/i)?.[1]||"";
+  let matches=ref?candidates.filter(f=>f.ref&&f.ref===ref.slice(-4)):[];
+  if(matches.length!==1){
+    // An uplift may include interest; only identify it by principal if unique.
+    matches=candidates.filter(f=>Math.abs(f.amount-t.amount)<.01);
+  }
+  if(matches.length===1)remove("fd",matches[0].id);
+}
+ 
 /* =============== cloud sync (Supabase) =============== */
 let syncing=false, syncTimer=null;
 function sbOn(){ return !!(S.sb.url && S.sb.key); }
@@ -2886,7 +2906,7 @@ function reparseAll(force){
     // An improved parser must NEVER erase an existing financial transaction.
     // Older records remain untouched until the user explicitly deletes them.
     if(!p)return;
-    const n=Object.assign({},t,{amount:p.amount,cur:p.cur,type:p.type,ts:p.ts,acct:p.acct,balance:p.balance,isFd:p.isFd,isTransfer:p.isTransfer,isPerson:p.isPerson,where:p.where});
+    const n=Object.assign({},t,{amount:p.amount,cur:p.cur,type:p.type,ts:p.ts,acct:p.acct,balance:p.balance,isFd:p.isFd,fdUplift:p.fdUplift,isTransfer:p.isTransfer,isPerson:p.isPerson,where:p.where});
     if(!t.nameSet) n.merchant=p.merchant;
     if(!t.bankSet) n.bank=p.bank;
     if(!t.catSet){
@@ -2911,6 +2931,8 @@ function reparseAll(force){
     // A prior deliberate delete stays deleted; never restore an expense silently.
     S.skip[k.id]={id:k.id,del:true,u:Date.now()}; S.dirty["skip:"+k.id]=1;
   });
+  // Reconcile historic uplift messages without treating them as income.
+  Object.values(S.tx).filter(t=>live(t)&&t.fdUplift).forEach(reconcileFdUplift);
   S.pv=PARSER_VERSION; persist(); linkOwnTransfers(); render(); queueSync();
   if(force||rescued) toast(rescued?"Recovered "+rescued+" message"+(rescued>1?"s":""):"Messages re-read");
   return {fixed,rescued};
@@ -3345,12 +3367,7 @@ function renderSoon(){
   }
  },{passive:true});
  show();
- if(items.length>1)soonTimer=setInterval(()=>{
-  if(!document.hidden&&view==="home"&&!document.body.classList.contains("in-hub")&&
-     !document.body.classList.contains("in-noti")&&!document.body.classList.contains("in-set")&&!sheetOpen){
-    change(1);
-  }
- },2000);
+ // Navigation is manual only; no timed rotation.
 }
 
 function renderHome(){
