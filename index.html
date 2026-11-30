@@ -2693,6 +2693,22 @@ function ingest(raw,allowRestore=false){
     if(!live(S.skip[id]) && !put("skip",{id,raw:t}))return {r:"error"};
     return {r:"review"};
   }
+  // Delayed HNB AUD SMS must not double-count an income entry manually added earlier.
+  const reconciled=Object.values(S.tx).find(t=>live(t)&&t.smsMatchedId===p.id);
+  if(reconciled)return {r:"dup",p,existing:reconciled};
+  if(!S.tx[p.id]&&p.bank==="HNB"&&p.cur==="AUD"&&p.type==="in"){
+    const matches=Object.values(S.tx).filter(t=>live(t)&&t.manualMissingSms&&!t.smsMatchedId&&
+      t.bank==="HNB"&&t.cur==="AUD"&&t.type==="in"&&
+      Math.abs(t.amount-p.amount)<.005&&Math.abs(t.ts-p.ts)<48*3600000);
+    if(matches.length===1){
+      const old=matches[0],merged=Object.assign({},old,{
+        smsMatchedId:p.id,manualMissingSms:false,raw:p.raw||old.raw,acct:p.acct||old.acct
+      });
+      if(p.balance!=null)merged.balance=p.balance;
+      if(!put("tx",merged))return {r:"error"};
+      return {r:"updated",p,existing:merged};
+    }
+  }
   if(S.tx[p.id]){
     const old=S.tx[p.id];
     if(!live(old)&&!allowRestore)return {r:"deleted",p};
@@ -3430,7 +3446,7 @@ function accTile(a){
   const nm=esc(a.bank)+(a.acct?' ••'+esc(a.acct):'');
   if(a.unset) return '<button class="hc-bal2 set" data-key="'+esc(a.key)+'"><span class="bn">'+nm+'</span><b>Set balance</b><span class="bs">Tap once to start</span></button>';
   const when=new Date(a.ts).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
-  return '<button class="hc-bal2"'+(a.tracked?' data-key="'+esc(a.key)+'"':'')+'><span class="bn">'+nm+'</span><b class="num">Rs '+fmt(a.balance)+'</b><span class="bs">'+(a.tracked?'Estimated · tap to fix':when)+'</span></button>';
+  return '<button class="hc-bal2"'+(a.tracked?' data-key="'+esc(a.key)+'"':'')+'><span class="bn">'+nm+'</span><b class="num">'+(a.cur==="LKR"?"Rs ":esc(a.cur)+" ")+fmt(a.balance,a.cur==="LKR"?0:2)+'</b><span class="bs">'+(a.tracked?'Estimated · tap to fix':when)+'</span></button>';
 }
 /* card-only accounts (no "Bal" in their SMS) that are not tracked yet */
 function untrackedAccounts(){
