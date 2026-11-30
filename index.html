@@ -2074,6 +2074,12 @@ body.in-travel .sheet.trip-full:not(.on){transform:translate3d(0,110%,0)}
 .lk-behalf-count{font-size:12px;font-weight:800;color:var(--pos);margin-top:9px}
 
 /* Only one concise reminder visible at a time; swipe or use arrows to browse. */
+.pocket-split-note{font-size:12px;line-height:1.5;color:var(--soft);margin:8px 0}
+@media(prefers-reduced-motion:no-preference){
+ .tx,.fd,.sub,.card,.pocket-received-card,.split-summary{transition:background-color .18s ease,border-color .18s ease,box-shadow .18s ease}
+ .tx:active,.fd:active{transition-duration:.08s}
+ .sheet.on{transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+}
 .pocket-reminder-strip{display:flex;align-items:center;min-height:88px;background:var(--card);border:1px solid var(--line);border-radius:17px;box-shadow:var(--shadow);overflow:hidden;margin:2px 0 0}
 .pocket-reminder-nav{border:0;background:transparent;color:var(--ink);font-size:26px;flex:0 0 34px;height:82px;padding:0;display:grid;place-items:center}
 .pocket-reminder-nav:disabled{opacity:.28}
@@ -2301,7 +2307,7 @@ body.in-travel .sheet.trip-full:not(.on){transform:translate3d(0,110%,0)}
 <script>
 (function(){
 "use strict";
-const APP_VERSION = "7.3.124";
+const APP_VERSION = "7.3.125";
 
 
 /* ===== auto-update: iPhone keeps old copies, so check a tiny version file every launch ===== */
@@ -3630,7 +3636,9 @@ function pocketReceivedContributionHtml(t){
  const receiptRows=receipts.length?'<div class="pocket-received-list">'+receipts.map(p=>
    '<div class="pocket-received-row"><span>'+esc(p.merchant||"Received contribution")+
    '<small>'+esc(p.bank==="Cash"?"Received as cash":"Received in "+p.bank)+(p.personalShareFor===t.id?" · Editable below":"")+'</small></span><b>+'+rsAllocated(lkrOf(p))+'</b></div>').join("")+'</div>':"";
- const paid=lkrOf(t),mine=myShare(t);
+ const paid=lkrOf(t),mine=myShare(t),equal=equalExpenseShare(t);
+ if(equal)return '<div class="pocket-received-card"><div class="pocket-received-heading"><b>Equal group split · '+equal.people+' people</b><small>The full '+rsAllocated(paid)+' was paid by you. Your share is '+rsAllocated(mine)+'. Repayments remain separate records.</small></div>'+receiptRows+
+   '<p class="pocket-received-hint">To use actual repayments instead of equal shares, open a linked Paid back entry and choose Custom.</p></div>';
  return '<div class="pocket-received-card"><div class="pocket-received-heading"><b>My actual expense</b>'+
    '<small>The amount taken from your bank always stays unchanged.</small></div>'+
    '<div class="pocket-received-numbers"><div><span>Original bank payment</span><b class="'+(mine<paid-.005?'pocket-old-paid':'')+'">'+rsAllocated(paid)+'</b></div>'+
@@ -3666,7 +3674,7 @@ function pocketSaveRealExpense(id){
   if(!put("tx",receipt))return;
  }
  // A manually specified real amount is an actual-reimbursement split, never equal mode.
- if(bill.repayMode==="equal"&&!put("tx",Object.assign({},bill,{repayMode:"custom"})))return;
+ if(equalExpenseShare(bill)&&!put("tx",Object.assign({},bill,{repayMode:"custom",repayChoice:"custom"})))return;
  openTx(id,true);toast("Your actual expense updated to "+rsAllocated(rounded));
 }
 
@@ -3674,8 +3682,9 @@ function pocketSaveRealExpense(id){
 function personalExpenseDetailHtml(t){
   if(!canSplitExpense(t))return '';
   const applied=linkedPaybackDetails(t);
-  if(!applied.length)return '';
-  const equal=equalExpenseShare(t),amount=lkrOf(t),own=myShare(t);
+  const equal=equalExpenseShare(t);
+  if(!applied.length&&!equal)return '';
+  const amount=lkrOf(t),own=myShare(t);
   const paidNames=new Map();
   applied.forEach(p=>{
     const key=p.name.trim().toLocaleLowerCase(),current=paidNames.get(key)||{name:p.name,amount:0};
@@ -3686,6 +3695,7 @@ function personalExpenseDetailHtml(t){
     [...paidNames.values()].map(p=>'<div class="split-person"><span>'+esc(p.name)+' paid back</span><b>'+rsAllocated(p.amount)+'</b></div>').join("");
   return '<section class="split-summary" aria-label="Repayment breakdown">'+
     '<div class="split-summary-title">Payment breakdown <span>'+(equal?'Equal · '+equal.people+' people':'Custom · actual paybacks')+'</span></div>'+
+    (equal?'<p class="note" style="margin:6px 0 10px">Your share = '+rsAllocated(amount)+' ÷ '+equal.people+' people. Names are counted once; the amount received does not change this equal split.</p>':'<p class="note" style="margin:6px 0 10px">Your share = full payment − linked repayments. Open a payback and choose Equal for a group split.</p>')+
     '<div class="split-summary-grid"><div><small>Full payment</small><b>'+rsAllocated(amount)+'</b></div>'+
     '<div><small>Your expense</small><b class="split-accent">'+rsAllocated(own)+'</b></div></div>'+
     '<div class="split-person-list">'+rows+
@@ -6636,10 +6646,14 @@ function linkedExpensePaybacks(t){
   return Object.values(S.tx).filter(p=>live(p)&&p.type==="in"&&p.cat==="Paid back"&&linksOf(p).includes(t.id));
 }
 function paidBackPersonNames(p){
- const stored=Array.isArray(p.paidForNames)?p.paidForNames.filter(x=>typeof x==="string"&&x.trim()).map(x=>x.trim()):[];
- if(stored.length)return stored;
- const name=(p.merchant||"").trim()||"Friend";
- return [/^(paid back|credit|credited|deposit|transfer|funds received|unknown|other|cash|bank)$/i.test(name)?"Friend":name];
+ // Split both historical comma-separated text and newer arrays. A bank transfer
+ // covers each named person once, regardless of how much money was transferred.
+ const stored=Array.isArray(p.paidForNames)?p.paidForNames:[];
+ const names=(stored.length?stored:[(p.merchant||"").trim()||"Friend"])
+  .flatMap(v=>String(v||"").split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean));
+ const unique=new Map();
+ names.forEach(n=>{const k=n.toLocaleLowerCase();if(!unique.has(k))unique.set(k,n);});
+ return [...unique.values()].map(n=>/^(paid back|credit|credited|deposit|transfer|funds received|unknown|other|cash|bank)$/i.test(n)?"Friend":n);
 }
 function linkedParticipantNames(t){
  const names=new Map();
@@ -6650,13 +6664,19 @@ function linkedParticipantNames(t){
  return [...names.values()];
 }
 function equalExpenseShare(t){
-  if(!t||t.repayMode!=="equal")return null;
+  if(!t||!canSplitExpense(t))return null;
+  const receipts=linkedExpensePaybacks(t);
+  if(!receipts.length)return null;
+  // Repair existing group splits: earlier versions stored "custom" by default
+  // even when a repayment explicitly named several people.
+  const namedGroup=receipts.some(p=>Array.isArray(p.paidForNames)&&
+    p.paidForNames.flatMap(v=>String(v).split(/[,;\n]+/)).filter(x=>x.trim()).length>1)
+    ||receipts.some(p=>/[,;]/.test(p.merchant||""));
+  if(t.repayMode!=="equal"&&(!namedGroup||t.repayChoice==="custom"))return null;
   const participants=linkedParticipantNames(t);
-  if(!participants.length)return null; // The original expense stays full until a payback is linked.
-  // Every distinct linked payer counts once; the user is the extra person.
-  // No manually entered head count and no guessing from transfer amounts.
+  if(!participants.length)return null;
   const count=participants.length+1;
-  return {people:count,names:participants,amount:lkrOf(t)/count};
+  return {people:count,names:participants,amount:Math.round(lkrOf(t)/count*100)/100};
 }
 function stillOwed(t){
   // Used only for validating manually entered payments, never an equal-split balance.
@@ -6726,7 +6746,7 @@ function openLink(id){
   const sel=new Set(cur),P=lkrOf(p);
   // Respect existing explicit settings when the user reopens a link.
   const first=cur.length===1?S.tx[cur[0]]:null;
-  let mode=first?.repayMode==="equal"?"equal":"custom";
+  let mode=first&&equalExpenseShare(first)?"equal":"custom";
   let behalfNames=(Array.isArray(p.paidForNames)&&p.paidForNames.length?p.paidForNames:paidBackPersonNames(p)).join(", ");
   const parseBehalf=()=>[...new Map(behalfNames.split(",").map(x=>x.trim()).filter(Boolean).map(n=>[n.toLocaleLowerCase(),n])).values()];
   const row=t=>'<button class="tx lrow'+(sel.has(t.id)?' sel':'')+'" data-id="'+esc(t.id)+'"><span class="tick">'+(sel.has(t.id)?'✓':'')+'</span><span class="ic" style="background:'+(CATS[pocketCat(t)]||CATS.Other).c+'">'+icon(pocketCat(t),20)+'</span><span class="mid"><div class="m">'+esc(t.merchant)+'</div><div class="c">'+new Date(t.ts).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})+' · '+esc(pocketCat(t))+'</div></span><span class="rt"><div class="a num">'+rs(lkrOf(t))+'</div></span></button>';
@@ -6768,7 +6788,7 @@ function openLink(id){
             (mode==="equal"?"Your share "+rsAllocated(lkrOf(expense)/count):"Payback applied "+rsAllocated(v.allocated))+'</b></div>';
         }).join("")+'</div>':'';
     }
-    if($("lkSave"))$("lkSave").textContent=ids.length>1?"Link "+ids.length+" expenses":"Link payback";
+    if($("lkSave"))$("lkSave").textContent=ids.length>1?"Save split for "+ids.length+" expenses":"Save split & payback";
   };
   const linkSelected=()=>{
     if(!sel.size)return false;
@@ -6776,14 +6796,14 @@ function openLink(id){
     if(mode==="equal"&&(!personNames.length||personNames.length>20)){toast("Enter 1 to 20 people covered by this transfer");return false;}
     const entry=Object.assign({},p,{links:[...sel]});delete entry.linkTo;
     if(mode==="equal")entry.paidForNames=personNames;
-    else delete entry.paidForNames;
+    else if(!Array.isArray(p.paidForNames)||!p.paidForNames.length)delete entry.paidForNames;
     if(!put("tx",entry))return false;
     // The mode belongs to the expense, not the bank receipt. It remains
     // stable when additional family members or friends link later.
     [...sel].forEach(id=>{
       const t=S.tx[id];if(!t)return;
-      if(t.repayMode!==mode||Object.prototype.hasOwnProperty.call(t,"repayPeople")){
-        const updated=Object.assign({},t,{repayMode:mode});
+      if(t.repayMode!==mode||t.repayChoice!==mode||Object.prototype.hasOwnProperty.call(t,"repayPeople")){
+        const updated=Object.assign({},t,{repayMode:mode,repayChoice:mode});
         delete updated.repayPeople; // old manual count is no longer used
         put("tx",updated);
       }
@@ -6803,7 +6823,7 @@ function openLink(id){
   if($("lkMode"))$("lkMode").querySelectorAll("button").forEach(btn=>btn.onclick=()=>{mode=btn.dataset.m;paint();});
   if($("lkBehalfNames"))$("lkBehalfNames").addEventListener("input",()=>{behalfNames=$("lkBehalfNames").value;paint();});
   paint();
-  if($("lkSave"))$("lkSave").onclick=()=>{if(!linkSelected())return;closeSheet();toast("Payback linked");render();setTimeout(nextLink,450);};
+  if($("lkSave"))$("lkSave").onclick=()=>{if(!linkSelected())return;closeSheet();toast(mode==="equal"?"Equal split saved — expense recalculated":"Repayment linked — expense recalculated");render();setTimeout(nextLink,450);};
   if($("lkAddPerson"))$("lkAddPerson").onclick=()=>{
     if(sel.size!==1)return toast("Select one expense");
     const expenseId=[...sel][0];
