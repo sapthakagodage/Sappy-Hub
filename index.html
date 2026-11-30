@@ -2072,6 +2072,22 @@ body.in-travel .sheet.trip-full:not(.on){transform:translate3d(0,110%,0)}
 .lk-behalf .fl2{margin:0}
 .lk-behalf .note{font-size:11px;line-height:1.45;margin:8px 0 0}
 .lk-behalf-count{font-size:12px;font-weight:800;color:var(--pos);margin-top:9px}
+
+/* Only one concise reminder visible at a time; swipe or use arrows to browse. */
+.pocket-reminder-strip{display:flex;align-items:center;min-height:70px;background:var(--card);border:1px solid var(--line);border-radius:17px;box-shadow:var(--shadow);overflow:hidden;margin:2px 0 0}
+.pocket-reminder-nav{border:0;background:transparent;color:var(--ink);font-size:26px;flex:0 0 30px;height:66px;padding:0;display:grid;place-items:center}
+.pocket-reminder-nav:disabled{opacity:.28}
+.pocket-reminder-slide{display:flex;gap:9px;align-items:center;min-width:0;flex:1;text-align:left;background:transparent;border:0;padding:10px 0;color:var(--ink);touch-action:pan-y}
+.pocket-reminder-glyph{flex:0 0 33px;width:33px;height:33px;display:grid;place-items:center;background:var(--card2);border-radius:10px;font-size:19px}
+.pocket-reminder-copy{display:block;flex:1;min-width:0}
+.pocket-reminder-copy b{display:block;font-size:12px;font-weight:850;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pocket-reminder-copy small{display:block;margin-top:3px;font-size:11px;line-height:1.35;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pocket-reminder-when{font-size:10px;white-space:nowrap;font-weight:800;color:var(--soft);max-width:76px;overflow:hidden;text-overflow:ellipsis}
+.pocket-reminder-position{text-align:right;font-size:10px;font-weight:750;color:var(--soft);padding:3px 7px 4px}
+.pocket-reminder-animate{animation:pocketReminderFade .26s ease both}
+@keyframes pocketReminderFade{from{opacity:.45;transform:translateX(6px)}to{opacity:1;transform:translateX(0)}}
+.pocket-aud-preview{background:var(--card2);padding:12px 14px;border-radius:12px;margin:12px 0;font-weight:800;font-size:13px;color:var(--pos)}
+@media(prefers-reduced-motion:reduce){.pocket-reminder-animate{animation:none}}
 </style>
 </head>
 <body class="in-hub">
@@ -2981,6 +2997,7 @@ function render(){
   $("mswitch").hidden = !(view==="home"||view==="activity");
   $("mlabel").textContent=month.toLocaleDateString("en-GB",{month:"short",year:"numeric"}); 
   if($("pocketPeriodNote")){$("pocketPeriodNote").hidden=!(view==="home"||view==="activity");$("pocketPeriodDates").textContent=pocketPeriodLabel();}
+  if(view!=="home")stopSoonTimer();
   if(view==="home") renderHome();
   if(view==="activity") renderActivity();
   if(view==="savings") renderSavings();
@@ -3259,34 +3276,83 @@ function activeGymPayment(){
     .sort((a,b)=>gymCoverage(a).end-gymCoverage(b).end)[0]||null;
 }
 
+
+let soonTimer=null,soonIndex=0,soonFingerprint="";
+function stopSoonTimer(){if(soonTimer!==null){clearInterval(soonTimer);soonTimer=null;}}
 function renderSoon(){
-  const loose=(typeof looseBacks==="function")?looseBacks().filter(p=>backSuggestions(p).length):[];
-  const it=notiItems().filter(i=>i.d<=7);
-  const show=it.slice(0,3);
-  $("soonBox").innerHTML=show.map(i=>'<button class="soon'+(i.kind==="fd"?' isfd':'')+(i.d===0?' today':i.d===1?' tom':'')+'" data-k="'+i.kind+'" data-id="'+esc(i.id)+'">'+
-    '<span class="si2" style="background:'+(i.kind==="fd"?CATS["Fixed deposit"].c:"var(--violet)")+'">'+(i.kind==="fd"?icon("Fixed deposit",18):esc(i.letter))+'</span>'+
-    '<span class="tx2"><b>'+esc(i.title)+'</b><span>'+esc(i.line)+'</span></span><span class="wn">'+(i.d===0?"Today":i.d===1?"Tomorrow":"In "+i.d+" days")+'</span></button>').join("")+
-    (it.length>3?'<button class="link" id="soonMore" style="margin:-2px 4px 10px">+'+(it.length-3)+' more in Notifications</button>':'');
-  if(loose.length) $("soonBox").insertAdjacentHTML("afterbegin",'<button class="soon linkb" id="linkBanner"><span class="si2" style="background:#9EE6C6">'+icon("Paid back",18)+'</span><span class="tx2"><b>'+loose.length+' payback'+(loose.length>1?'s':'')+' to link</b><span>Tap to match '+(loose.length>1?'them':'it')+' with the payment'+(loose.length>1?'s':'')+' you made</span></span><span class="wn">Link</span></button>');
-  if($("linkBanner")) $("linkBanner").onclick=()=>openLink(loose[0].id);
-  const un=unsorted();
-  if(un.length){ $("soonBox").insertAdjacentHTML("afterbegin",'<button class="soon sortb" id="sortBanner"><span class="si2" style="background:#FFD36E">'+icon("Shopping",18)+'</span><span class="tx2"><b>'+un.length+' payment'+(un.length>1?'s':'')+' to sort</b><span>Confirm received payments or expenses</span></span><span class="wn">Sort</span></button>');
-    $("sortBanner").onclick=()=>openSort(un[0].id); }
-  // A message that really cannot be parsed is also surfaced here, NOT
-  // buried inside the manual Add SMS screen. It is never counted as spending.
-  const unread=Object.values(S.skip).filter(k=>live(k)&&approvedBankAlert(cleanRaw(k.raw)));
-  if(unread.length){
-    $("soonBox").insertAdjacentHTML("afterbegin",
-      '<button class="soon sortb" id="smsReviewBanner"><span class="si2" style="background:#FFD36E">'+icon("Other",18)+'</span>'+
-      '<span class="tx2"><b>'+unread.length+' SMS '+(unread.length===1?'needs':'need')+' review</b>'+
-      '<span>Could not read automatically · Tap to review</span></span><span class="wn">Review</span></button>');
-    $("smsReviewBanner").onclick=openSmsReviewList;
+ stopSoonTimer();
+ const items=notiItems().map(i=>({
+  key:i.kind+":"+i.id,kind:i.kind,id:i.id,title:i.title,
+  line:i.line,when:i.d===0?"Today":i.d===1?"Tomorrow":"In "+i.d+" days",
+  action:()=>i.kind==="fd"?openFd(i.id):openSub(i.id),
+  glyph:i.kind==="fd"?"💰":"🔔"
+ }));
+ const gym=activeGymPayment();
+ if(gym){
+  const coverage=gymCoverage(gym);
+  items.push({key:"gym:"+gym.id,kind:"gym",title:"Gym membership covered",
+   line:coverage.months+" months · "+rs(coverage.monthly)+"/month · Renews "+coverage.renewal,
+   when:"Active",glyph:"💪",action:()=>openTx(gym.id,true)});
+ }
+ const loose=looseBacks().filter(p=>backSuggestions(p).length);
+ if(loose.length)items.push({key:"payback",kind:"task",title:loose.length+" payback"+(loose.length===1?"":"s")+" to link",
+  line:"Match received money to expenses",when:"Link",glyph:"↩",action:()=>openLink(loose[0].id)});
+ const un=unsorted();
+ if(un.length)items.push({key:"unsorted",kind:"task",title:un.length+" transaction"+(un.length===1?"":"s")+" to sort",
+  line:"Confirm income or spending category",when:"Sort",glyph:"📋",action:()=>openSort(un[0].id)});
+ const unread=Object.values(S.skip).filter(k=>live(k)&&approvedBankAlert(cleanRaw(k.raw)));
+ if(unread.length)items.push({key:"unread-sms",kind:"task",title:unread.length+" bank alert"+(unread.length===1?"":"s")+" to review",
+  line:"Tap to review unread bank messages",when:"Review",glyph:"✉",action:openSmsReviewList});
+ const box=$("soonBox");
+ if(!items.length){box.hidden=true;box.innerHTML="";soonFingerprint="";soonIndex=0;return;}
+ box.hidden=false;
+ const fingerprint=items.map(i=>i.key+":"+i.line).join("|");
+ if(fingerprint!==soonFingerprint){soonFingerprint=fingerprint;soonIndex=0;}
+ if(soonIndex>=items.length)soonIndex=0;
+ box.innerHTML='<div class="pocket-reminder-strip" aria-label="Upcoming reminders">'+
+  '<button type="button" id="soonPrev" class="pocket-reminder-nav" aria-label="Previous reminder">‹</button>'+
+  '<button type="button" id="soonCurrent" class="pocket-reminder-slide" aria-label="Open reminder"><span id="soonGlyph" class="pocket-reminder-glyph"></span>'+
+  '<span class="pocket-reminder-copy"><b id="soonTitle"></b><small id="soonLine"></small></span>'+
+  '<span id="soonWhen" class="pocket-reminder-when"></span></button>'+
+  '<button type="button" id="soonNext" class="pocket-reminder-nav" aria-label="Next reminder">›</button></div>'+
+  (items.length>1?'<div id="soonPosition" class="pocket-reminder-position" aria-live="off"></div>':"");
+ const show=()=>{
+  const item=items[soonIndex],slide=$("soonCurrent");
+  if(!slide)return;
+  $("soonGlyph").textContent=item.glyph;
+  $("soonTitle").textContent=item.title;
+  $("soonLine").textContent=item.line;
+  $("soonWhen").textContent=item.when;
+  slide.onclick=item.action;
+  slide.classList.remove("pocket-reminder-animate");
+  void slide.offsetWidth;
+  if(!REDUCED)slide.classList.add("pocket-reminder-animate");
+  if($("soonPosition"))$("soonPosition").textContent=(soonIndex+1)+" / "+items.length;
+  $("soonPrev").disabled=$("soonNext").disabled=items.length<=1;
+ };
+ const change=delta=>{soonIndex=(soonIndex+delta+items.length)%items.length;show();};
+ $("soonPrev").onclick=()=>change(-1);
+ $("soonNext").onclick=()=>change(1);
+ let x=0,y=0;
+ const slide=$("soonCurrent");
+ slide.addEventListener("touchstart",e=>{if(e.touches.length!==1)return;x=e.touches[0].clientX;y=e.touches[0].clientY;},{passive:true});
+ slide.addEventListener("touchend",e=>{
+  if(!e.changedTouches.length)return;
+  const dx=e.changedTouches[0].clientX-x,dy=e.changedTouches[0].clientY-y;
+  if(Math.abs(dx)>35&&Math.abs(dx)>Math.abs(dy)*1.2){
+   change(dx<0?1:-1); // suppress the synthetic click after a completed swipe
+   slide.onclick=null;setTimeout(()=>{if($("soonCurrent")===slide)slide.onclick=items[soonIndex].action;},350);
   }
-  const todo=[$("sortBanner"),$("smsReviewBanner"),$("linkBanner")].filter(Boolean);
-  if(todo.length){ const box=document.createElement("div"); box.className="todo"; box.innerHTML='<div class="todo-h">To do</div>'; todo.forEach(x=>box.appendChild(x)); $("soonBox").prepend(box); }
-  $("soonBox").querySelectorAll(".soon[data-k]").forEach(b=>b.onclick=()=>{ if(b.dataset.k==="fd") openFd(b.dataset.id); else openSub(b.dataset.id); });
-  if($("soonMore")) $("soonMore").onclick=()=>{ document.body.classList.add("in-hub"); openNoti(); };
+ },{passive:true});
+ show();
+ if(items.length>1)soonTimer=setInterval(()=>{
+  if(!document.hidden&&view==="home"&&!document.body.classList.contains("in-hub")&&
+     !document.body.classList.contains("in-noti")&&!document.body.classList.contains("in-set")&&!sheetOpen){
+    change(1);
+  }
+ },2000);
 }
+
 function renderHome(){
   renderSoon();
   // Gym membership is included in the rotating reminder strip above.
