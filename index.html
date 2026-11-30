@@ -2233,10 +2233,10 @@ body.in-travel .sheet.trip-full:not(.on){transform:translate3d(0,110%,0)}
       <div class="row" style="padding:0;border:0"><div><div class="k">Add an SMS</div><div class="d">For a bank message that didn’t come through</div></div><button class="btn" id="pasteOpen">Add</button></div>
     </div>
     <div class="card">
-      <div class="row" style="padding:0;border:0"><div><div class="k">Add HNB AUD income</div><div class="d">Record a missing AUD credit without an SMS</div></div><button class="btn" id="audManualOpen">Add</button></div>
+      <div class="row" style="padding:0;border:0"><div><div class="k">HNB AUD bank balance</div><div class="d">Update your total AUD balance and conversion rate</div></div><button class="btn" id="audManualOpen">Add</button></div>
     </div>
     <div class="card" id="skipRow" hidden><div class="row" style="padding:0;border:0"><div><div class="k">Couldn’t read</div><div class="d" id="skipD"></div></div><button class="btn soft" id="skipRetry">Try again</button></div></div>
-    <p class="note" style="margin:14px 6px">Import a missed SMS above, or record HNB AUD income manually when no bank alert arrives. Monthly reports include the credit. Enter an actual AUD balance only if known.</p>
+    <p class="note" style="margin:14px 6px">Import a missing bank SMS, or update your HNB AUD account’s total balance and exchange rate. Balance updates do not create salary transactions.</p>
   </section>
 
   <section id="v-savings" hidden>
@@ -2288,7 +2288,7 @@ body.in-travel .sheet.trip-full:not(.on){transform:translate3d(0,110%,0)}
 <script>
 (function(){
 "use strict";
-const APP_VERSION = "7.3.121";
+const APP_VERSION = "7.3.122";
 
 
 /* ===== auto-update: iPhone keeps old copies, so check a tiny version file every launch ===== */
@@ -2470,7 +2470,7 @@ function deletePayment(id){
 }
 
 /* =============== SMS parser =============== */
-function rateFor(cur){ return cur==="LKR" ? 1 : (S.rate[cur] || 0); }
+function rateFor(cur){ return cur==="LKR" ? 1 : (cur==="AUD"&&live(S.cfg.audBankBalance)&&Number(S.cfg.audBankBalance.rate)>0?Number(S.cfg.audBankBalance.rate):(S.rate[cur] || 0)); }
 const PARSER_VERSION = 19;
 const HOTLINES = {"0112462462":"HNB","0112353353":"ComBank"};
 // The one HNB current account is ending 19 (0180***3219).
@@ -3289,13 +3289,8 @@ function renderSoon(){
 }
 function renderHome(){
   renderSoon();
-  const gym=activeGymPayment(),gymHome=$("gymHome");
-  gymHome.hidden=!gym;
-  if(gym){
-    const cov=gymCoverage(gym);
-    gymHome.innerHTML='<span class="gym-home-icon">'+icon("Fitness",20)+'</span><div><b>Gym membership covered</b><small>Paid '+cov.months+' months · '+rs(cov.monthly)+'/month · Renews '+esc(cov.renewal)+'</small></div><span class="gym-home-arrow">›</span>';
-    gymHome.onclick=()=>openTx(gym.id,true);
-  }
+  // Gym membership is included in the rotating reminder strip above.
+  $("gymHome").hidden=true;
   const all=txList(), mt=all.filter(inMonth);
   const out=mt.filter(t=>t.type==="out"&&!NOT_SPENDING.has(t.cat));
   const inc=pocketIncome(month.getFullYear(),month.getMonth());
@@ -3422,7 +3417,18 @@ function balances(){
        (confirmed===currentConfirmed&&(t.ts>current.ts||(t.ts===current.ts&&(t.u||0)>(current.u||0)))))
       snapshots[key]=Object.assign({},t,{acct,cur:currency,confirmed});
   });
+  // An explicit HNB AUD total is a bank-balance snapshot, not a salary credit.
+  // It takes priority over older SMS snapshots and appears only once.
+  const aud=live(S.cfg.audBankBalance)?S.cfg.audBankBalance:null;
+  const audPrevious=Object.values(snapshots).filter(t=>t.bank==="HNB"&&t.cur==="AUD").sort((a,b)=>b.ts-a.ts)[0];
+  if(aud&&Number.isFinite(Number(aud.balance))&&Number.isFinite(Number(aud.rate))){
+    for(const key of Object.keys(snapshots))if(snapshots[key].bank==="HNB"&&snapshots[key].cur==="AUD")delete snapshots[key];
+  }
   const out=Object.values(snapshots).map(t=>({bank:t.bank,acct:t.acct,cur:t.cur,balance:t.balance,ts:t.ts,lkr:t.balance*rateFor(t.cur)}));
+  if(aud&&Number.isFinite(Number(aud.balance))&&Number.isFinite(Number(aud.rate))){
+    out.push({bank:"HNB",acct:audPrevious?.acct||"",cur:"AUD",balance:Number(aud.balance),ts:aud.at||Date.now(),
+      lkr:Number(aud.balance)*Number(aud.rate),manualBalance:true});
+  }
   const trackedKeys=new Set();
   Object.keys(S.tracked||{}).sort((x,y)=>(x==="HNB|19"?-1:y==="HNB|19"?1:0)).forEach(k=>{
     if(k==="Cash|")return;
@@ -4152,37 +4158,33 @@ function openSmsReview(id){
 }
 
 
-function openManualAudIncome(){
- const day=ymd(Date.now()),fx=Number(rateFor("AUD"))||0;
- openSheet('<h2>Add HNB AUD income</h2><p class="note">Record a missing AUD salary or other credit. It counts once as income and does not change your LKR bank balance.</p>'+
-  '<label class="field"><span>Amount received (AUD)</span><input id="audAmount" class="inp num" inputmode="decimal" placeholder="e.g. 1080.00"></label>'+
-  '<label class="field"><span>Description</span><input id="audName" class="inp" value="AUD salary" maxlength="90"></label>'+
-  '<label class="field"><span>Date received</span><input id="audDate" class="inp" type="date" max="'+day+'" value="'+day+'"></label>'+
-  '<label class="field"><span>AUD to LKR rate for reporting</span><input id="audRate" class="inp num" inputmode="decimal" value="'+(fx?esc(fmt(fx,2)):"")+'" placeholder="Actual or estimated rate"></label>'+
-  '<label class="field"><span>HNB AUD account balance (optional)</span><input id="audBalance" class="inp num" inputmode="decimal" placeholder="Only if you know the balance"></label>'+
-  '<label class="field"><span>AUD account last digits (optional)</span><input id="audAcct" class="inp" maxlength="12"></label>'+
-  '<p class="note">LKR reports use the rate you enter. Your AUD credit remains in AUD. If the bank alert arrives later, match it to this entry rather than adding twice.</p>'+
-  '<button class="btn full" id="audSave">Save AUD income</button>');
+function openManualAudBalance(){
+ const saved=live(S.cfg.audBankBalance)?S.cfg.audBankBalance:null;
+ const current=saved?.balance??balances().find(a=>a.bank==="HNB"&&a.cur==="AUD")?.balance??"";
+ const rate=saved?.rate??rateFor("AUD");
+ openSheet('<h2>HNB AUD bank balance</h2>'+
+  '<p class="note">Enter the total amount currently in your HNB AUD account. This updates Overview and Savings without creating an income or expense.</p>'+
+  '<label class="field"><span>Total AUD in bank</span><input id="audTotal" class="inp num" inputmode="decimal" value="'+(current!==""?esc(fmt(current,2)):"")+'" placeholder="0.00"></label>'+
+  '<label class="field"><span>1 AUD in LKR</span><input id="audRate" class="inp num" inputmode="decimal" value="'+(rate?esc(fmt(rate,2)):"")+'" placeholder="e.g. 200.00"></label>'+
+  '<div class="pocket-aud-preview" id="audPreview" aria-live="polite"></div>'+
+  '<button class="btn full" id="audSave">Save bank balance</button>');
+ const preview=()=>{
+  const total=Number(String($("audTotal").value).replace(/,/g,""));
+  const fx=Number(String($("audRate").value).replace(/,/g,""));
+  $("audPreview").textContent=Number.isFinite(total)&&total>=0&&Number.isFinite(fx)&&fx>0?
+    "LKR equivalent: "+rs(total*fx):"Enter your AUD balance and conversion rate";
+ };
+ $("audTotal").addEventListener("input",preview);
+ $("audRate").addEventListener("input",preview);
+ preview();
  $("audSave").onclick=()=>{
-  const amount=Number(String($("audAmount").value).replace(/,/g,""));
-  const rate=Number(String($("audRate").value).replace(/,/g,""));
-  const balText=$("audBalance").value.trim(),balance=balText?Number(balText.replace(/,/g,"")):null;
-  const date=$("audDate").value,acct=$("audAcct").value.trim(),name=$("audName").value.trim();
-  if(!Number.isFinite(amount)||amount<=0||amount>1000000)return toast("Enter a valid AUD amount");
-  if(!date||date>ymd(Date.now())||!Number.isFinite(fromYmd(date)))return toast("Choose the actual received date");
-  if(!Number.isFinite(rate)||rate<=0||rate>10000)return toast("Enter a valid AUD to LKR rate");
-  if(balText&&(!Number.isFinite(balance)||balance<0))return toast("Enter a valid AUD balance or leave it blank");
-  if(!name)return toast("Enter a description");
-  if(txList().some(t=>t.bank==="HNB"&&t.cur==="AUD"&&t.type==="in"&&
-    Math.abs(t.amount-amount)<.005&&ymd(t.ts)===date))
-   return toast("An HNB AUD credit for the same amount and date already exists");
-  const stamp=fromYmd(date),ts=sameDay(stamp,Date.now())?Date.now():stamp;
-  const entry={id:"m"+uid(),src:"manual",manualMissingSms:true,amount:Math.round(amount*100)/100,cur:"AUD",
-   type:"in",cat:"Income",catSet:true,nameSet:true,merchant:name,ts,bank:"HNB",acct,
-   lkr:Math.round(amount*rate*100)/100,fx:rate,fxReal:true};
-  if(balance!==null)entry.balance=Math.round(balance*100)/100;
-  if(!put("tx",entry))return;
-  closeSheet();toast("AUD income saved");render();
+  const raw=String($("audTotal").value).replace(/,/g,"").trim();
+  const fxRaw=String($("audRate").value).replace(/,/g,"").trim();
+  const total=Number(raw),fx=Number(fxRaw);
+  if(!raw||!Number.isFinite(total)||total<0||total>1e9)return toast("Enter your total AUD bank balance");
+  if(!fxRaw||!Number.isFinite(fx)||fx<=0||fx>10000)return toast("Enter a valid AUD to LKR rate");
+  if(!put("cfg",{id:"audBankBalance",balance:Math.round(total*100)/100,rate:Math.round(fx*10000)/10000,at:Date.now()}))return;
+  closeSheet();toast("HNB AUD balance updated");render();
  };
 }
 
@@ -6784,7 +6786,7 @@ document.querySelectorAll("#travelTabs [data-tv]").forEach(b=>b.onclick=()=>trav
 $("trMe").onclick=()=>locateMe(true); $("seedBtn").onclick=seedPlaces;
 $("trExport").onclick=exportTravelMap;
 $("pasteOpen").onclick=openPaste;
-$("audManualOpen").onclick=openManualAudIncome;
+$("audManualOpen").onclick=openManualAudBalance;
 let setFrom="hub";
 function openSettings(){
   rememberScreen(); if(sheetOpen) closeSheet();
