@@ -2232,8 +2232,11 @@ body.in-travel .sheet.trip-full:not(.on){transform:translate3d(0,110%,0)}
     <div class="card">
       <div class="row" style="padding:0;border:0"><div><div class="k">Add an SMS</div><div class="d">For a bank message that didn’t come through</div></div><button class="btn" id="pasteOpen">Add</button></div>
     </div>
+    <div class="card">
+      <div class="row" style="padding:0;border:0"><div><div class="k">Add HNB AUD income</div><div class="d">Record a missing AUD credit without an SMS</div></div><button class="btn" id="audManualOpen">Add</button></div>
+    </div>
     <div class="card" id="skipRow" hidden><div class="row" style="padding:0;border:0"><div><div class="k">Couldn’t read</div><div class="d" id="skipD"></div></div><button class="btn soft" id="skipRetry">Try again</button></div></div>
-    <p class="note" style="margin:14px 6px">Missed a card alert? Add its SMS here. Each recurring charge is tracked separately without duplicates. For ComBank USD alerts, your iPhone Message automation must also accept messages containing USD.</p>
+    <p class="note" style="margin:14px 6px">Import a missed SMS above, or record HNB AUD income manually when no bank alert arrives. Monthly reports include the credit. Enter an actual AUD balance only if known.</p>
   </section>
 
   <section id="v-savings" hidden>
@@ -2265,7 +2268,7 @@ body.in-travel .sheet.trip-full:not(.on){transform:translate3d(0,110%,0)}
 
     <button class="fab nav-add" id="fab" aria-label="Monthly insights" title="Monthly insights"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V10M9.5 19V5M15 19v-8M20 19V8"/></svg></button>
     <button class="tab" data-v="savings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h16v9H4zM4 10l8-5 8 5M8 13v3M12 13v3M16 13v3"/></svg><span>Savings</span></button>
-    <button class="tab" data-v="sms"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/></svg><span>Add SMS</span></button>
+    <button class="tab" data-v="sms"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/></svg><span>Add & Import</span></button>
   </div>
 </nav>
 
@@ -2285,7 +2288,7 @@ body.in-travel .sheet.trip-full:not(.on){transform:translate3d(0,110%,0)}
 <script>
 (function(){
 "use strict";
-const APP_VERSION = "7.3.120";
+const APP_VERSION = "7.3.121";
 
 
 /* ===== auto-update: iPhone keeps old copies, so check a tiny version file every launch ===== */
@@ -2933,7 +2936,7 @@ function checkHash(){
 /* =============== view state =============== */
 let view="home", month=new Date(); month.setDate(1); month.setHours(0,0,0,0);
 let focusCat=null, filter="All", accFilter="all";
-const TITLES={home:"Overview",activity:"Activity",savings:"Savings",sms:"Add SMS"};
+const TITLES={home:"Overview",activity:"Activity",savings:"Savings",sms:"Add & Import"};
 function renderSms(){
   // Keep the manual SMS page focused on pasting messages.
   // Pending messages are surfaced on the Pocket Overview alongside Payments to sort.
@@ -4130,6 +4133,41 @@ function openSmsReview(id){
     if(!confirm("Discard this unreadable SMS? No expense will be added."))return;
     remove("skip",entry.id);closeSheet();toast("Message discarded");
   };
+}
+
+
+function openManualAudIncome(){
+ const day=ymd(Date.now()),fx=Number(rateFor("AUD"))||0;
+ openSheet('<h2>Add HNB AUD income</h2><p class="note">Record a missing AUD salary or other credit. It counts once as income and does not change your LKR bank balance.</p>'+
+  '<label class="field"><span>Amount received (AUD)</span><input id="audAmount" class="inp num" inputmode="decimal" placeholder="e.g. 1080.00"></label>'+
+  '<label class="field"><span>Description</span><input id="audName" class="inp" value="AUD salary" maxlength="90"></label>'+
+  '<label class="field"><span>Date received</span><input id="audDate" class="inp" type="date" max="'+day+'" value="'+day+'"></label>'+
+  '<label class="field"><span>AUD to LKR rate for reporting</span><input id="audRate" class="inp num" inputmode="decimal" value="'+(fx?esc(fmt(fx,2)):"")+'" placeholder="Actual or estimated rate"></label>'+
+  '<label class="field"><span>HNB AUD account balance (optional)</span><input id="audBalance" class="inp num" inputmode="decimal" placeholder="Only if you know the balance"></label>'+
+  '<label class="field"><span>AUD account last digits (optional)</span><input id="audAcct" class="inp" maxlength="12"></label>'+
+  '<p class="note">LKR reports use the rate you enter. Your AUD credit remains in AUD. If the bank alert arrives later, match it to this entry rather than adding twice.</p>'+
+  '<button class="btn full" id="audSave">Save AUD income</button>');
+ $("audSave").onclick=()=>{
+  const amount=Number(String($("audAmount").value).replace(/,/g,""));
+  const rate=Number(String($("audRate").value).replace(/,/g,""));
+  const balText=$("audBalance").value.trim(),balance=balText?Number(balText.replace(/,/g,"")):null;
+  const date=$("audDate").value,acct=$("audAcct").value.trim(),name=$("audName").value.trim();
+  if(!Number.isFinite(amount)||amount<=0||amount>1000000)return toast("Enter a valid AUD amount");
+  if(!date||date>ymd(Date.now())||!Number.isFinite(fromYmd(date)))return toast("Choose the actual received date");
+  if(!Number.isFinite(rate)||rate<=0||rate>10000)return toast("Enter a valid AUD to LKR rate");
+  if(balText&&(!Number.isFinite(balance)||balance<0))return toast("Enter a valid AUD balance or leave it blank");
+  if(!name)return toast("Enter a description");
+  if(txList().some(t=>t.bank==="HNB"&&t.cur==="AUD"&&t.type==="in"&&
+    Math.abs(t.amount-amount)<.005&&ymd(t.ts)===date))
+   return toast("An HNB AUD credit for the same amount and date already exists");
+  const stamp=fromYmd(date),ts=sameDay(stamp,Date.now())?Date.now():stamp;
+  const entry={id:"m"+uid(),src:"manual",manualMissingSms:true,amount:Math.round(amount*100)/100,cur:"AUD",
+   type:"in",cat:"Income",catSet:true,nameSet:true,merchant:name,ts,bank:"HNB",acct,
+   lkr:Math.round(amount*rate*100)/100,fx:rate,fxReal:true};
+  if(balance!==null)entry.balance=Math.round(balance*100)/100;
+  if(!put("tx",entry))return;
+  closeSheet();toast("AUD income saved");render();
+ };
 }
 
 function openPaste(){
@@ -6730,6 +6768,7 @@ document.querySelectorAll("#travelTabs [data-tv]").forEach(b=>b.onclick=()=>trav
 $("trMe").onclick=()=>locateMe(true); $("seedBtn").onclick=seedPlaces;
 $("trExport").onclick=exportTravelMap;
 $("pasteOpen").onclick=openPaste;
+$("audManualOpen").onclick=openManualAudIncome;
 let setFrom="hub";
 function openSettings(){
   rememberScreen(); if(sheetOpen) closeSheet();
