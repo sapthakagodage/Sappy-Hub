@@ -2094,6 +2094,17 @@ body.in-travel .sheet.trip-full:not(.on){transform:translate3d(0,110%,0)}
 @keyframes pocketReminderFade{from{opacity:.45;transform:translateX(6px)}to{opacity:1;transform:translateX(0)}}
 .pocket-aud-preview{background:var(--card2);padding:12px 14px;border-radius:12px;margin:12px 0;font-weight:800;font-size:13px;color:var(--pos)}
 @media(prefers-reduced-motion:reduce){.pocket-reminder-animate{animation:none}}
+
+/* Clear, stationary actionable alerts. No carousel/swiping. */
+#soonBox{display:grid;gap:8px;margin-bottom:12px}
+.pocket-alert-row{width:100%;border:1px solid var(--line);border-left:4px solid var(--violet);border-radius:18px;background:var(--card);padding:12px;display:flex;align-items:center;gap:12px;text-align:left;box-shadow:var(--shadow);color:var(--ink)}
+.pocket-alert-row.urgent{border-left-color:#FFD36E}
+.pocket-alert-icon{width:38px;height:38px;flex:none;display:grid;place-items:center;background:var(--card2);border-radius:12px;font-size:19px}
+.pocket-alert-copy{flex:1;min-width:0}
+.pocket-alert-copy b{display:block;font-size:14px;font-weight:800}
+.pocket-alert-copy small{display:block;font-size:12px;color:var(--soft);margin-top:3px;line-height:1.35}
+.pocket-alert-cta{flex:none;padding:7px 10px;border-radius:999px;background:var(--card2);color:var(--ink);font-size:12px;font-weight:800}
+.nrow .nw{max-width:88px;white-space:normal;text-align:right}
 </style>
 </head>
 <body class="in-hub">
@@ -2307,7 +2318,7 @@ body.in-travel .sheet.trip-full:not(.on){transform:translate3d(0,110%,0)}
 <script>
 (function(){
 "use strict";
-const APP_VERSION = "7.3.127";
+const APP_VERSION = "7.3.128";
 
 
 /* ===== auto-update: iPhone keeps old copies, so check a tiny version file every launch ===== */
@@ -2849,7 +2860,7 @@ async function sync(manual){
     if(live(S.cfg.maps)) S.mapKey=S.cfg.maps.key||"";
     if(live(S.cfg.travel) && S.cfg.travel.home) S.travelHome=S.cfg.travel.home;
     if(live(S.cfg.accounts)){ S.tracked=Object.assign({},S.cfg.accounts.tracked||{}); S.topupRules=Object.assign({},S.cfg.accounts.topupRules||{}); }
-    if(live(S.cfg.noti)) S.notiRead=Object.assign({},S.notiRead||{},S.cfg.noti.read||{});
+    if(live(S.cfg.noti)){ S.notiRead=Object.assign({},S.notiRead||{},S.cfg.noti.read||{}); S.notiHistory=Object.assign({},S.notiHistory||{},S.cfg.noti.history||{}); }
     if(live(S.cfg.rules)){ Object.assign(S.rules,S.cfg.rules.map||{}); Object.assign(S.bankByAcct,S.cfg.rules.acct||{}); }
     // 3. push local changes
     step="uploading your changes";
@@ -3313,75 +3324,18 @@ function activeGymPayment(){
 }
 
 
-let soonTimer=null,soonIndex=0,soonFingerprint="";
-function stopSoonTimer(){if(soonTimer!==null){clearInterval(soonTimer);soonTimer=null;}}
+/* Fixed priority banners: no carousel, arrows, timer or horizontal swipe. */
 function renderSoon(){
- stopSoonTimer();
- const items=notiItems().map(i=>({
-  key:i.kind+":"+i.id,kind:i.kind,id:i.id,title:i.title,
-  line:i.line,when:i.d===0?"Today":i.d===1?"Tomorrow":"In "+i.d+" days",
-  action:()=>i.kind==="fd"?openFd(i.id):openSub(i.id),
-  glyph:i.kind==="fd"?"💰":"🔔"
- }));
- const gym=activeGymPayment();
- if(gym){
-  const coverage=gymCoverage(gym);
-  items.push({key:"gym:"+gym.id,kind:"gym",title:"Gym membership covered",
-   line:coverage.months+" months · "+rs(coverage.monthly)+"/month · Renews "+coverage.renewal,
-   when:"Active",glyph:"💪",action:()=>openTx(gym.id,true)});
- }
- const loose=looseBacks().filter(p=>backSuggestions(p).length);
- if(loose.length)items.push({key:"payback",kind:"task",title:loose.length+" payback"+(loose.length===1?"":"s")+" to link",
-  line:"Match received money to expenses",when:"Link",glyph:"↩",action:()=>openLink(loose[0].id)});
- const un=unsorted();
- if(un.length)items.push({key:"unsorted",kind:"task",title:un.length+" transaction"+(un.length===1?"":"s")+" to sort",
-  line:"Confirm income or spending category",when:"Sort",glyph:"📋",action:()=>openSort(un[0].id)});
- const unread=Object.values(S.skip).filter(k=>live(k)&&approvedBankAlert(cleanRaw(k.raw)));
- if(unread.length)items.push({key:"unread-sms",kind:"task",title:unread.length+" bank alert"+(unread.length===1?"":"s")+" to review",
-  line:"Tap to review unread bank messages",when:"Review",glyph:"✉",action:openSmsReviewList});
+ const items=notificationFeed().filter(i=>!i.done && !i.read && (
+   i.kind==="task" || (i.kind==="sub"&&i.d<=7) || (i.kind==="fd"&&i.d<=14)
+ )).slice(0,5);
  const box=$("soonBox");
- if(!items.length){box.hidden=true;box.innerHTML="";soonFingerprint="";soonIndex=0;return;}
- box.hidden=false;
- const fingerprint=items.map(i=>i.key+":"+i.line).join("|");
- if(fingerprint!==soonFingerprint){soonFingerprint=fingerprint;soonIndex=0;}
- if(soonIndex>=items.length)soonIndex=0;
- box.innerHTML='<div class="pocket-reminder-strip" aria-label="Upcoming reminders">'+
-  '<button type="button" id="soonPrev" class="pocket-reminder-nav" aria-label="Previous reminder">‹</button>'+
-  '<button type="button" id="soonCurrent" class="pocket-reminder-slide" aria-label="Open reminder"><span id="soonGlyph" class="pocket-reminder-glyph"></span>'+
-  '<span class="pocket-reminder-copy"><b id="soonTitle"></b><small id="soonLine"></small></span>'+
-  '<span id="soonWhen" class="pocket-reminder-when"></span></button>'+
-  '<button type="button" id="soonNext" class="pocket-reminder-nav" aria-label="Next reminder">›</button></div>'+
-  (items.length>1?'<div id="soonPosition" class="pocket-reminder-position" aria-live="off"></div>':"");
- const show=()=>{
-  const item=items[soonIndex],slide=$("soonCurrent");
-  if(!slide)return;
-  $("soonGlyph").textContent=item.glyph;
-  $("soonTitle").textContent=item.title;
-  $("soonLine").textContent=item.line;
-  $("soonWhen").textContent=item.when;
-  slide.onclick=item.action;
-  slide.classList.remove("pocket-reminder-animate");
-  void slide.offsetWidth;
-  if(!REDUCED)slide.classList.add("pocket-reminder-animate");
-  if($("soonPosition"))$("soonPosition").textContent=(soonIndex+1)+" / "+items.length;
-  $("soonPrev").disabled=$("soonNext").disabled=items.length<=1;
- };
- const change=delta=>{soonIndex=(soonIndex+delta+items.length)%items.length;show();};
- $("soonPrev").onclick=()=>change(-1);
- $("soonNext").onclick=()=>change(1);
- let x=0,y=0;
- const slide=$("soonCurrent");
- slide.addEventListener("touchstart",e=>{if(e.touches.length!==1)return;x=e.touches[0].clientX;y=e.touches[0].clientY;},{passive:true});
- slide.addEventListener("touchend",e=>{
-  if(!e.changedTouches.length)return;
-  const dx=e.changedTouches[0].clientX-x,dy=e.changedTouches[0].clientY-y;
-  if(Math.abs(dx)>35&&Math.abs(dx)>Math.abs(dy)*1.2){
-   change(dx<0?1:-1); // suppress the synthetic click after a completed swipe
-   slide.onclick=null;setTimeout(()=>{if($("soonCurrent")===slide)slide.onclick=items[soonIndex].action;},350);
-  }
- },{passive:true});
- show();
- // Navigation is manual only; no timed rotation.
+ box.hidden=!items.length;
+ box.innerHTML=items.map((i,n)=>'<button type="button" class="pocket-alert-row'+(i.kind==="task"?' urgent':'')+'" data-alert="'+esc(i.key)+'">'+
+  '<span class="pocket-alert-icon">'+esc(i.glyph||"🔔")+'</span>'+
+  '<span class="pocket-alert-copy"><b>'+esc(i.title)+'</b><small>'+esc(i.line)+'</small></span>'+
+  '<span class="pocket-alert-cta">'+esc(i.kind==="task"?"Fix":i.d===0?"Today":i.d===1?"Tomorrow":"View")+'</span></button>').join("");
+ box.querySelectorAll("[data-alert]").forEach(b=>b.onclick=()=>openNotificationItem(items.find(i=>i.key===b.dataset.alert)));
 }
 
 function renderHome(){
@@ -4421,43 +4375,127 @@ $("addAcc").onclick=openAddAcc;
 $("fdAddPast").onclick=openNewFd;
 
 
-/* =============== notifications (subscriptions + FD maturities) =============== */
-function notiItems(){
-  const items=[];
-  subsSorted().forEach(o=>{ const d=daysUntil(o.n); if(d>=0&&d<=30) items.push({kind:"sub",id:o.x.id,d,date:o.n,title:o.x.name+" renews",line:subMoney(o.x)+(o.x.cur!=="LKR"?" ≈ "+rs(subLkr(o.x)):""),letter:o.x.name.trim().charAt(0).toUpperCase()}); });
-  Object.values(S.fd).filter(live).forEach(f=>{ if(!f.maturity) return; const e=new Date(fdEnd(f)), d=daysUntil(e); if(d>=0&&d<=60) items.push({kind:"fd",id:f.id,d,date:e,title:f.bank+" FD matures",line:rs(fdValue(f).p)+(+f.rate?" → "+rs(fdValue(f).maturity):"")}); });
-  return items.sort((a,b)=>a.d-b.d);
+/* =============== notifications: live tasks + persistent read history =============== */
+const notiKey=i=>i.key||i.kind+":"+i.id+":"+ymd(i.date.getTime());
+function notificationFeed(){
+ S.notiRead=S.notiRead||{};
+ S.notiHistory=S.notiHistory||{};
+ const current=[];
+ subsSorted().forEach(o=>{
+  const d=daysUntil(o.n);
+  if(d>=0&&d<=30)current.push({kind:"sub",id:o.x.id,d,date:o.n,
+   title:o.x.name+" renews",line:subMoney(o.x)+(o.x.cur!=="LKR"?" ≈ "+rs(subLkr(o.x)):""),
+   glyph:"🔔",key:"sub:"+o.x.id+":"+ymd(o.n.getTime())});
+ });
+ Object.values(S.fd).filter(live).forEach(f=>{
+  if(!f.maturity)return;
+  const e=new Date(fdEnd(f)),d=daysUntil(e);
+  if(d>=0&&d<=60)current.push({kind:"fd",id:f.id,d,date:e,title:f.bank+" FD matures",
+   line:rs(fdValue(f).p)+(+f.rate?" → "+rs(fdValue(f).maturity):""),
+   glyph:"💰",key:"fd:"+f.id+":"+ymd(e.getTime())});
+ });
+ const uns=unsorted();
+ if(uns.length)current.push({kind:"task",id:uns[0].id,task:"sort",d:0,date:new Date(),
+  title:uns.length+" transaction"+(uns.length===1?"":"s")+" to sort",
+  line:"Select a category for unidentified transactions",glyph:"📋",key:"task:sort"});
+ const loose=looseBacks().filter(p=>backSuggestions(p).length);
+ if(loose.length)current.push({kind:"task",id:loose[0].id,task:"payback",d:0,date:new Date(),
+  title:loose.length+" payback"+(loose.length===1?"":"s")+" to link",
+  line:"Match incoming repayments to expenses",glyph:"↩",key:"task:payback"});
+ const alerts=Object.values(S.skip).filter(k=>live(k)&&approvedBankAlert(cleanRaw(k.raw)));
+ if(alerts.length)current.push({kind:"task",task:"sms",d:0,date:new Date(),
+  title:alerts.length+" bank alert"+(alerts.length===1?"":"s")+" to review",
+  line:"Review unread bank messages",glyph:"✉",key:"task:sms"});
+ const now=Date.now(),active=new Set(current.map(i=>i.key));
+ let changed=false;
+ current.forEach(i=>{
+  const previous=S.notiHistory[i.key];
+  const snapshot={key:i.key,kind:i.kind,id:i.id||"",task:i.task||"",
+   title:i.title,line:i.line,glyph:i.glyph,date:i.date.getTime(),updated:now};
+  if(!previous||previous.title!==snapshot.title||previous.line!==snapshot.line||previous.id!==snapshot.id){
+   S.notiHistory[i.key]=snapshot;changed=true;
+  }
+ });
+ Object.values(S.notiHistory).forEach(h=>{
+  if(h.kind==="task"&&!active.has(h.key)&&!S.notiRead[h.key]){
+   S.notiRead[h.key]=1;changed=true;
+  }
+  // Keep a rolling history; completed tasks remain visible as read entries.
+  if(h.date<now-90*864e5){delete S.notiHistory[h.key];delete S.notiRead[h.key];changed=true;}
+ });
+ if(changed){
+  persist();
+  // Preserve notification history and read status across connected devices.
+  const obj={id:"noti",read:Object.assign({},S.notiRead),history:Object.assign({},S.notiHistory),u:now};
+  S.cfg.noti=obj;S.dirty["cfg:noti"]=1;persist();queueSync();
+ }
+ const historical=Object.values(S.notiHistory).map(h=>{
+  const matched=current.find(i=>i.key===h.key);
+  const i=matched||{kind:h.kind,id:h.id,task:h.task,title:h.title,line:h.line,
+   glyph:h.glyph,key:h.key,date:new Date(h.date),d:daysUntil(new Date(h.date))};
+  return Object.assign({},i,{read:!!S.notiRead[h.key],done:!matched,active:!!matched});
+ });
+ return historical.sort((a,b)=>Number(a.done)-Number(b.done)||
+  (a.kind==="task"?-1:b.kind==="task"?1:0)||a.date-b.date);
 }
-const notiKey=i=>i.kind+":"+i.id+":"+ymd(i.date.getTime());
-function notiUnread(){ S.notiRead=S.notiRead||{}; return notiItems().filter(i=>i.d<=1 && !S.notiRead[notiKey(i)]); }
-function notiCount(){ return notiUnread().length; }
-function markRead(list){ S.notiRead=S.notiRead||{}; list.forEach(i=>S.notiRead[notiKey(i)]=1);
-  // keep the list small: forget keys older than 60 days
-  const cut=Date.now()-60*864e5; Object.keys(S.notiRead).forEach(k=>{ const d=k.split(":").pop(); if(fromYmd(d)<cut) delete S.notiRead[k]; });
-  persist(); put("cfg",{id:"noti",read:Object.assign({},S.notiRead)}); paintBells(); }
-function paintBells(){ const n=notiCount(); document.querySelectorAll(".bellb").forEach(b=>{ b.textContent=n||""; b.hidden=!n; }); }
+function notiItems(){return notificationFeed();}
+function notiUnread(){return notificationFeed().filter(i=>!i.done&&!i.read);}
+function notiCount(){return notiUnread().length;}
+function markRead(list){
+ S.notiRead=S.notiRead||{};
+ list.forEach(i=>{if(i)S.notiRead[notiKey(i)]=1;});
+ const now=Date.now();
+ S.cfg.noti={id:"noti",read:Object.assign({},S.notiRead),
+  history:Object.assign({},S.notiHistory||{}),u:now};
+ S.dirty["cfg:noti"]=1;persist();queueSync();paintBells();
+}
+function paintBells(){
+ const n=notiCount();
+ document.querySelectorAll(".bellb").forEach(b=>{b.textContent=n||"";b.hidden=!n;});
+}
+function openNotificationItem(i){
+ if(!i)return;
+ if(i.kind!=="task")markRead([i]);
+ if(i.kind==="fd")openFd(i.id);
+ else if(i.kind==="sub")openSub(i.id);
+ else if(i.task==="sort")openSort(i.id);
+ else if(i.task==="payback")openLink(i.id);
+ else if(i.task==="sms")openSmsReviewList();
+ if(document.body.classList.contains("in-noti"))renderNoti();
+ else if(document.body.classList.contains("in-hub")===false && view==="home")renderSoon();
+}
 let notiFrom="hub";
 function openNoti(){
-  rememberScreen(); if(sheetOpen) closeSheet();
-  notiFrom=document.body.classList.contains("in-hub")?"hub":"app";
-  document.body.classList.remove("in-hub","in-set"); document.body.classList.add("in-noti"); renderNoti(); window.scrollTo(0,0); enterScreen();
+ rememberScreen();if(sheetOpen)closeSheet();
+ notiFrom=document.body.classList.contains("in-hub")?"hub":"app";
+ document.body.classList.remove("in-hub","in-set");document.body.classList.add("in-noti");
+ renderNoti();window.scrollTo(0,0);enterScreen();
 }
-function closeNoti(){ document.body.classList.remove("in-noti"); showHub(); }
+function closeNoti(){document.body.classList.remove("in-noti");showHub();}
 function renderNoti(){
-  const it=notiItems(), now=it.filter(i=>i.d<=1), soon=it.filter(i=>i.d>1), unread=notiUnread();
-  const isNew=i=>i.d<=1 && !S.notiRead[notiKey(i)];
-  const row=i=>'<button class="nrow'+(isNew(i)?' hot':'')+'" data-k="'+i.kind+'" data-id="'+esc(i.id)+'"><span class="ni" style="background:'+(i.kind==="fd"?CATS["Fixed deposit"].c:"var(--violet)")+'">'+(i.kind==="fd"?icon("Fixed deposit",20):'<b>'+esc(i.letter)+'</b>')+'</span><span class="nm2"><b>'+esc(i.title)+'</b><span>'+esc(i.line)+'</span></span><span class="nw">'+whenText(i.date)+'</span></button>';
-  const missing=Object.values(S.fd).filter(f=>live(f)&&!f.maturity).length;
-  $("notiBody").innerHTML=
-    (now.length?'<div class="nhead"><h2 class="nh">Now</h2>'+(unread.length?'<button class="link" id="readAll">Mark all read</button>':'')+'</div>'+now.map(row).join(""):'')+
-    (soon.length?'<h2 class="nh">Coming up</h2>'+soon.map(row).join(""):'')+
-    (!it.length?'<div class="empty"><b>All clear</b>Nothing renewing or maturing soon.</div>':'')+
-    (missing?'<button class="card setlink" id="fixMat" style="margin-top:16px"><span><b>'+missing+' fixed deposit'+(missing>1?'s':'')+' without a maturity date</b><span>Add it to get a reminder</span></span><span class="chev">›</span></button>':'');
-  $("notiBody").querySelectorAll(".nrow").forEach((b,ix)=>b.onclick=()=>{ const i=it.find(x=>x.kind===b.dataset.k&&x.id===b.dataset.id); if(i&&i.d<=1) markRead([i]); renderNoti(); if(b.dataset.k==="fd") openFd(b.dataset.id); else openSub(b.dataset.id); });
-  if($("readAll")) $("readAll").onclick=()=>{ markRead(unread); renderNoti(); toast("All read"); };
-  if($("fixMat")) $("fixMat").onclick=()=>{ document.body.classList.remove("in-noti"); openApp("pocket"); go("savings"); };
+ const it=notificationFeed();
+ const pending=it.filter(i=>!i.done&&!i.read);
+ const read=it.filter(i=>i.read||i.done);
+ const row=i=>'<button type="button" class="nrow'+(!i.read&&!i.done?' hot':'')+'" data-noti="'+esc(i.key)+'">'+
+  '<span class="ni" style="background:var(--card2)">'+esc(i.glyph||"🔔")+'</span>'+
+  '<span class="nm2"><b>'+esc(i.title)+'</b><span>'+esc(i.line)+'</span></span>'+
+  '<span class="nw">'+esc(i.done?"Resolved":i.read?"Read":i.kind==="task"?"Action":whenText(i.date))+'</span></button>';
+ const missing=Object.values(S.fd).filter(f=>live(f)&&!f.maturity).length;
+ $("notiBody").innerHTML=
+  (pending.length?'<div class="nhead"><h2 class="nh">Needs attention</h2><button class="link" id="readAll">Mark all read</button></div>'+pending.map(row).join(""):"")+
+  (read.length?'<h2 class="nh">Read & resolved</h2>'+read.map(row).join(""):"")+
+  (!it.length?'<div class="empty"><b>All caught up</b>No notifications yet.</div>':"")+
+  (missing?'<button class="card setlink" id="fixMat" style="margin-top:16px"><span><b>'+missing+' fixed deposit'+(missing>1?'s':'')+' without a maturity date</b><span>Add a maturity date for reminders</span></span><span class="chev">›</span></button>':"");
+ $("notiBody").querySelectorAll("[data-noti]").forEach(b=>b.onclick=()=>{
+  const item=it.find(i=>i.key===b.dataset.noti);
+  if(item&&!item.done)openNotificationItem(item);
+  else if(item){if(item.kind==="sub"&&live(S.sub[item.id]))openSub(item.id);
+   else if(item.kind==="fd"&&live(S.fd[item.id]))openFd(item.id);}
+  renderNoti();
+ });
+ if($("readAll"))$("readAll").onclick=()=>{markRead(pending);renderNoti();renderSoon();toast("Marked as read");};
+ if($("fixMat"))$("fixMat").onclick=()=>{document.body.classList.remove("in-noti");openApp("pocket");go("savings");};
 }
-
 
 /* =============== motion =============== */
 const REDUCED=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
