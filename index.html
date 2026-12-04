@@ -2318,7 +2318,7 @@ body.in-travel .sheet.trip-full:not(.on){transform:translate3d(0,110%,0)}
 <script>
 (function(){
 "use strict";
-const APP_VERSION = "7.3.128";
+const APP_VERSION = "7.3.129";
 
 
 /* ===== auto-update: iPhone keeps old copies, so check a tiny version file every launch ===== */
@@ -4412,13 +4412,16 @@ function notificationFeed(){
   const previous=S.notiHistory[i.key];
   const snapshot={key:i.key,kind:i.kind,id:i.id||"",task:i.task||"",
    title:i.title,line:i.line,glyph:i.glyph,date:i.date.getTime(),updated:now};
-  if(!previous||previous.title!==snapshot.title||previous.line!==snapshot.line||previous.id!==snapshot.id){
+  if(i.kind==="task"&&previous&&previous.resolved){
+   delete S.notiRead[i.key];changed=true;
+  }
+  if(!previous||previous.resolved||previous.title!==snapshot.title||previous.line!==snapshot.line||previous.id!==snapshot.id){
    S.notiHistory[i.key]=snapshot;changed=true;
   }
  });
  Object.values(S.notiHistory).forEach(h=>{
-  if(h.kind==="task"&&!active.has(h.key)&&!S.notiRead[h.key]){
-   S.notiRead[h.key]=1;changed=true;
+  if(h.kind==="task"&&!active.has(h.key)&&!h.resolved){
+   h.resolved=true;S.notiRead[h.key]=1;changed=true;
   }
   // Keep a rolling history; completed tasks remain visible as read entries.
   if(h.date<now-90*864e5){delete S.notiHistory[h.key];delete S.notiRead[h.key];changed=true;}
