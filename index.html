@@ -2307,7 +2307,7 @@ body.in-travel .sheet.trip-full:not(.on){transform:translate3d(0,110%,0)}
 <script>
 (function(){
 "use strict";
-const APP_VERSION = "7.3.126";
+const APP_VERSION = "7.3.127";
 
 
 /* ===== auto-update: iPhone keeps old copies, so check a tiny version file every launch ===== */
@@ -3243,11 +3243,12 @@ function openSort(id){
     '<div class="btns"><button class="btn" id="sSave" style="flex:1">Save</button><button class="btn soft" id="sLater">Later</button></div>'+
     '<button type="button" class="btn warn" id="sDelete" style="width:100%;margin-top:10px;text-align:center">Delete payment</button>');
   const updateGym=t.type==="in"?()=>{}:wireGymPicker(t,()=>cat);
-  const categoryCtrl=t.type==="out"?wireCategorySplit(c=>{cat=c;updateGym();},t.catSplits,()=>t.bank==="Cash"?Number(String($("tamount").value).replace(/,/g,""))||0:t.amount):null;
+  const categoryCtrl=t.type==="out"?wireCategorySplit(c=>{cat=c;updateGym();},t.catSplits,()=>t.amount):null;
   if(!categoryCtrl)wirePicker(c=>{cat=c;updateGym();});
   if(categoryCtrl&&$("tamount"))$("tamount").addEventListener("input",categoryCtrl.refreshAmount);
-  $("sSave").onclick=()=>{ if(!cat) return toast("Pick a category");
+  $("sSave").onclick=()=>{
     const selection=categoryCtrl?categoryCtrl.get():{cat,catSplits:null};
+    if(!selection || !selection.cat) return toast("Pick a category");
     if(!selection) return toast("Check category amounts");
     const saved=Object.assign({},t,{cat:selection.cat,catSet:true});
     if(selection.catSplits) saved.catSplits=selection.catSplits;
