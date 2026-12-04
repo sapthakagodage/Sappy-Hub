@@ -2307,7 +2307,7 @@ body.in-travel .sheet.trip-full:not(.on){transform:translate3d(0,110%,0)}
 <script>
 (function(){
 "use strict";
-const APP_VERSION = "7.3.125";
+const APP_VERSION = "7.3.126";
 
 
 /* ===== auto-update: iPhone keeps old copies, so check a tiny version file every launch ===== */
@@ -3237,6 +3237,7 @@ function openSort(id){
   openSheet('<h2>'+(t.type==="in"?"Money received — what was it?":"Which category?")+'</h2><div class="note">'+(left>1?left+' payments to sort · ':'')+(t.type==="in"?"Choose Paid back for repayments, Interest for bank interest, or Income for earnings.":"Pick one. It’s remembered for this shop.")+'</div>'+
     '<div class="sortcard"><b>'+esc(t.merchant)+'</b><span class="num">−'+(t.cur==="LKR"?"Rs ":esc(t.cur)+" ")+fmt(t.amount,t.cur==="LKR"?0:2)+' · '+new Date(t.ts).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})+(t.bank&&t.bank!=="Bank"?' · '+esc(t.bank):'')+'</span></div>'+
     catPicker(t.type==="in"?["Paid back","Income","Interest","Transfers"]:PICK.concat(["Fixed deposit","Other"]),null)+
+    (t.type==="out"?categorySplitWidget():"")+
     (t.type==="in"?"":gymPicker(t,null))+
     '<label class="chk"><input type="checkbox" id="srem" checked> Always use this for '+esc(t.merchant)+'</label>'+
     '<div class="btns"><button class="btn" id="sSave" style="flex:1">Save</button><button class="btn soft" id="sLater">Later</button></div>'+
@@ -3246,12 +3247,16 @@ function openSort(id){
   if(!categoryCtrl)wirePicker(c=>{cat=c;updateGym();});
   if(categoryCtrl&&$("tamount"))$("tamount").addEventListener("input",categoryCtrl.refreshAmount);
   $("sSave").onclick=()=>{ if(!cat) return toast("Pick a category");
-    const saved=Object.assign({},t,{cat,catSet:true});
-    if(t.type==="out")applyGymFields(saved,cat);
+    const selection=categoryCtrl?categoryCtrl.get():{cat,catSplits:null};
+    if(!selection) return toast("Check category amounts");
+    const saved=Object.assign({},t,{cat:selection.cat,catSet:true});
+    if(selection.catSplits) saved.catSplits=selection.catSplits;
+    else delete saved.catSplits;
+    if(t.type==="out")applyGymFields(saved,selection.cat);
     put("tx",saved);
-    if($("srem").checked){ const k=t.merchant.toLowerCase(); S.rules[k]=cat; saveRules();
-      unsorted().filter(o=>o.merchant.toLowerCase()===k).forEach(o=>put("tx",Object.assign({},o,{cat,catSet:true}))); }
-    dataVer++; closeSheet(); toast("Saved · "+cat); render(); setTimeout(()=>{ const u=unsorted(); if(u.length&&!sheetOpen) openSort(u[0].id); },450); };
+    if($("srem").checked && !selection.catSplits){ const k=t.merchant.toLowerCase(); S.rules[k]=selection.cat; saveRules();
+      unsorted().filter(o=>o.merchant.toLowerCase()===k).forEach(o=>put("tx",Object.assign({},o,{cat:selection.cat,catSet:true}))); }
+    dataVer++; closeSheet(); toast("Saved · "+(selection.catSplits?selection.catSplits.map(x=>x.cat).join(" + "):selection.cat)); render(); setTimeout(()=>{ const u=unsorted(); if(u.length&&!sheetOpen) openSort(u[0].id); },450); };
   $("sLater").onclick=closeSheet;
   $("sDelete").onclick=()=>{
     if(!confirm("Delete this payment permanently? It will be removed from your expenses and sorting list.")) return;
