@@ -2318,7 +2318,7 @@ body.in-travel .sheet.trip-full:not(.on){transform:translate3d(0,110%,0)}
 <script>
 (function(){
 "use strict";
-const APP_VERSION = "7.3.129";
+const APP_VERSION = "7.3.130";
 
 
 /* ===== auto-update: iPhone keeps old copies, so check a tiny version file every launch ===== */
@@ -4476,28 +4476,42 @@ function openNoti(){
 }
 function closeNoti(){document.body.classList.remove("in-noti");showHub();}
 function renderNoti(){
- const it=notificationFeed();
- const pending=it.filter(i=>!i.done&&!i.read);
- const read=it.filter(i=>i.read||i.done);
- const row=i=>'<button type="button" class="nrow'+(!i.read&&!i.done?' hot':'')+'" data-noti="'+esc(i.key)+'">'+
-  '<span class="ni" style="background:var(--card2)">'+esc(i.glyph||"🔔")+'</span>'+
-  '<span class="nm2"><b>'+esc(i.title)+'</b><span>'+esc(i.line)+'</span></span>'+
-  '<span class="nw">'+esc(i.done?"Resolved":i.read?"Read":i.kind==="task"?"Action":whenText(i.date))+'</span></button>';
- const missing=Object.values(S.fd).filter(f=>live(f)&&!f.maturity).length;
- $("notiBody").innerHTML=
-  (pending.length?'<div class="nhead"><h2 class="nh">Needs attention</h2><button class="link" id="readAll">Mark all read</button></div>'+pending.map(row).join(""):"")+
-  (read.length?'<h2 class="nh">Read & resolved</h2>'+read.map(row).join(""):"")+
-  (!it.length?'<div class="empty"><b>All caught up</b>No notifications yet.</div>':"")+
-  (missing?'<button class="card setlink" id="fixMat" style="margin-top:16px"><span><b>'+missing+' fixed deposit'+(missing>1?'s':'')+' without a maturity date</b><span>Add a maturity date for reminders</span></span><span class="chev">›</span></button>':"");
- $("notiBody").querySelectorAll("[data-noti]").forEach(b=>b.onclick=()=>{
-  const item=it.find(i=>i.key===b.dataset.noti);
-  if(item&&!item.done)openNotificationItem(item);
-  else if(item){if(item.kind==="sub"&&live(S.sub[item.id]))openSub(item.id);
-   else if(item.kind==="fd"&&live(S.fd[item.id]))openFd(item.id);}
-  renderNoti();
- });
- if($("readAll"))$("readAll").onclick=()=>{markRead(pending);renderNoti();renderSoon();toast("Marked as read");};
- if($("fixMat"))$("fixMat").onclick=()=>{document.body.classList.remove("in-noti");openApp("pocket");go("savings");};
+  const it=notificationFeed();
+  const active=it.filter(i=>!i.done&&!i.read);
+  const now=active.filter(i=>i.kind==="task"||i.d<=1);
+  const soon=active.filter(i=>i.kind!=="task"&&i.d>1);
+  const history=it.filter(i=>i.done||i.read).sort((a,b)=>b.date-a.date);
+  const row=i=>{
+    const isFd=i.kind==="fd",isTask=i.kind==="task";
+    const color=isFd?CATS["Fixed deposit"].c:isTask?"#FFD36E":"var(--violet)";
+    const glyph=isFd?icon("Fixed deposit",20):isTask?esc(i.glyph||"📋"):
+      '<b>'+esc((S.sub[i.id]?.name||i.title||"S").trim().charAt(0).toUpperCase())+'</b>';
+    const status=i.done?"Resolved":i.read?"Read":isTask?"Action":whenText(i.date);
+    return '<button type="button" class="nrow'+(!i.done&&!i.read?' hot':'')+'" data-noti="'+esc(i.key)+'">'+
+      '<span class="ni" style="background:'+color+'">'+glyph+'</span>'+
+      '<span class="nm2"><b>'+esc(i.title)+'</b><span>'+esc(i.line)+'</span></span>'+
+      '<span class="nw">'+esc(status)+'</span></button>';
+  };
+  const missing=Object.values(S.fd).filter(f=>live(f)&&!f.maturity).length;
+  $("notiBody").innerHTML=
+    (now.length?'<div class="nhead"><h2 class="nh">Now</h2><button class="link" id="readAll">Mark all read</button></div>'+now.map(row).join(""):"")+
+    (soon.length?'<h2 class="nh">Coming up</h2>'+soon.map(row).join(""):"")+
+    (history.length?'<h2 class="nh">Earlier · Read</h2>'+history.map(row).join(""):"")+
+    (!it.length?'<div class="empty"><b>All clear</b>Nothing renewing or maturing soon.</div>':"")+
+    (missing?'<button class="card setlink" id="fixMat" style="margin-top:16px"><span><b>'+missing+' fixed deposit'+(missing>1?'s':'')+' without a maturity date</b><span>Add it to get a reminder</span></span><span class="chev">›</span></button>':"");
+  $("notiBody").querySelectorAll(".nrow").forEach(b=>b.onclick=()=>{
+    const item=it.find(i=>i.key===b.dataset.noti);
+    if(item&&!item.done)openNotificationItem(item);
+    else if(item&&item.kind==="sub"&&live(S.sub[item.id]))openSub(item.id);
+    else if(item&&item.kind==="fd"&&live(S.fd[item.id]))openFd(item.id);
+    renderNoti();
+  });
+  if($("readAll"))$("readAll").onclick=()=>{
+    markRead(now);renderNoti();renderSoon();toast("All read");
+  };
+  if($("fixMat"))$("fixMat").onclick=()=>{
+    document.body.classList.remove("in-noti");openApp("pocket");go("savings");
+  };
 }
 
 /* =============== motion =============== */
