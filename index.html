@@ -2105,6 +2105,31 @@ body.in-travel .sheet.trip-full:not(.on){transform:translate3d(0,110%,0)}
 .pocket-alert-copy small{display:block;font-size:12px;color:var(--soft);margin-top:3px;line-height:1.35}
 .pocket-alert-cta{flex:none;padding:7px 10px;border-radius:999px;background:var(--card2);color:var(--ink);font-size:12px;font-weight:800}
 .nrow .nw{max-width:88px;white-space:normal;text-align:right}
+/* ===== Sappy Fitness ===== */
+body.in-fitness #fitnessView{display:block}
+body.in-fitness #appView,body.in-fitness #hubView,body.in-fitness #travelView,body.in-fitness #setView,body.in-fitness #notiView,body.in-fitness .tabs,body.in-fitness .fabfloat,body.in-fitness .tfab2{display:none!important}
+.fit-hero{background:#FF9BBE;color:#23121B;border-radius:32px;padding:20px;margin:0 0 12px;position:relative;overflow:hidden}
+.fit-hero:after{content:"";position:absolute;width:180px;height:180px;right:-60px;top:-65px;background:radial-gradient(circle,#ffffff6b,transparent 68%);pointer-events:none}
+.fit-eyebrow{font-size:13px;font-weight:800;opacity:.72}.fit-big{font-size:42px;font-weight:800;letter-spacing:-.045em;line-height:1.1;margin:8px 0 5px}.fit-big small{font-size:17px;letter-spacing:0}
+.fit-hero-sub{font-size:13px;font-weight:700;opacity:.78}.fit-hero-top{display:flex;align-items:center;justify-content:space-between;gap:12px;position:relative;z-index:1}
+.fit-smallbtn{background:#23121B;color:#FF9BBE;border:0;border-radius:999px;font-size:12px;font-weight:800;padding:9px 13px}
+.fit-progress{height:8px;border-radius:8px;background:#23121B24;overflow:hidden;margin:17px 0 5px}.fit-progress i{height:100%;display:block;background:#23121B;border-radius:8px}
+.fit-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.fit-tile{background:var(--card);border-radius:20px;padding:13px;min-width:0}.fit-tile span{display:block;font-size:12px;color:var(--soft);font-weight:700}.fit-tile b{display:block;font-size:27px;font-weight:800;margin-top:3px;letter-spacing:-.03em}.fit-tile small{font-size:11px;color:var(--faint);font-weight:600}
+.fit-tile.total{background:#CDF46A;color:#12140D}.fit-tile.total span,.fit-tile.total small{color:#343e22}
+.fit-calendar{background:var(--card);border-radius:26px;padding:17px;margin-bottom:12px}
+.fit-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}.fit-head strong{font-size:17px;font-weight:800}.fit-arrows{display:flex;gap:6px}
+.fit-nav{border:0;border-radius:50%;background:var(--card2);color:var(--ink);font-size:22px;font-weight:700;width:36px;height:36px}
+.fit-week,.fit-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}.fit-week span{font-size:11px;font-weight:800;color:var(--soft);padding:3px 0 9px}
+.fit-day{border:0;border-radius:12px;min-width:0;height:48px;background:transparent;color:var(--ink);display:flex;align-items:center;justify-content:flex-start;flex-direction:column;gap:4px;padding:6px 0 3px}
+.fit-day em{font-style:normal;font-size:14px;font-weight:700}.fit-day.recorded{background:var(--card2)}.fit-day.selected{outline:2px solid #FF9BBE;outline-offset:-2px}.fit-day.today em{color:#FF9BBE}.fit-day:disabled{opacity:.22;cursor:default}
+.fit-dots{display:flex;justify-content:center;gap:3px;height:6px}.fit-dot{width:6px;height:6px;border-radius:50%;display:block}.fit-u{background:#CDF46A}.fit-l{background:#8FDDFF}.fit-a{background:#BBA6FF}
+.fit-legend{display:flex;justify-content:space-around;gap:8px;flex-wrap:wrap;margin-top:15px;font-size:11px;color:var(--soft);font-weight:700}.fit-legend span{display:flex;gap:5px;align-items:center}
+.fit-selection{background:var(--card);border-radius:24px;padding:17px;margin-bottom:12px}.fit-selection-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}.fit-selection-top b{font-size:17px}.fit-selection-top span{color:var(--soft);font-size:12px;font-weight:700}
+.fit-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:0 0 12px}.fit-option{background:var(--card2);border:2px solid transparent;border-radius:15px;padding:13px 5px;font-size:12px;font-weight:800;text-align:center;color:var(--ink)}.fit-option.active{border-color:#FF9BBE;background:#FF9BBE20}.fit-option .fit-dot{width:9px;height:9px;margin:0 auto 8px}
+.fit-save{background:#FF9BBE;color:#23121B;border:0;width:100%;border-radius:999px;padding:14px;font-weight:800;font-size:14px}.fit-note{font-size:12px;color:var(--soft);font-weight:600;margin-top:12px}
+.fit-history{background:var(--card);border-radius:24px;padding:17px;margin-bottom:20px}.fit-history h3{font-size:17px;margin:0 0 10px}.fit-hrow{border-top:1px solid var(--line);padding:11px 0;display:flex;align-items:center;justify-content:space-between;gap:8px}.fit-hrow span{font-weight:800;font-size:13px}.fit-hrow small{display:block;color:var(--soft);font-size:12px;margin-top:2px}.fit-hrow button{border:0;border-radius:999px;background:var(--card2);color:var(--ink);font-size:12px;font-weight:800;padding:8px 10px}
+
 </style>
 </head>
 <body class="in-hub">
@@ -2128,6 +2153,15 @@ body.in-travel .sheet.trip-full:not(.on){transform:translate3d(0,110%,0)}
   <div class="h-sec">My apps</div>
   <div class="h-grid" id="hGrid"></div>
   <p class="h-foot">Sappy Hub v<span id="hVer"></span></p>
+</div>
+<div id="fitnessView" class="hubv">
+  <header class="h-top"><button class="hub backbtn" id="fitBack" aria-label="Back to Sappy Hub">‹</button><div class="h-brand" style="flex:1;margin-left:10px">Sappy Fitness</div><button class="hub" id="fitMembershipTop" aria-label="Edit gym membership">⚙</button></header>
+  <div id="fitHero"></div>
+  <div id="fitStats"></div>
+  <div class="fit-calendar" id="fitCalendar"></div>
+  <div class="fit-selection" id="fitSelection"></div>
+  <div class="fit-history" id="fitHistory"></div>
+  <div style="height:30px"></div>
 </div>
 <div id="notiView" class="hubv">
   <header class="h-top"><div class="h-brand" style="flex:1;margin-left:10px">Notifications</div></header>
@@ -2318,7 +2352,7 @@ body.in-travel .sheet.trip-full:not(.on){transform:translate3d(0,110%,0)}
 <script>
 (function(){
 "use strict";
-const APP_VERSION = "7.3.131";
+const APP_VERSION = "7.3.132";
 
 
 /* ===== auto-update: iPhone keeps old copies, so check a tiny version file every launch ===== */
@@ -2461,7 +2495,7 @@ const fromYmd = s => { const [y,m,d]=s.split("-").map(Number); return new Date(y
 
 /* =============== storage =============== */
 const KEY = "pocketledger.v2";
-let S = load();
+let S = load(); S.fit=S.fit||{};
 function load(){
   try{ const s=JSON.parse(localStorage.getItem(KEY)||"null"); if(s&&s.tx) return Object.assign(blank(), s); }catch(e){}
   return blank();
@@ -3034,6 +3068,7 @@ const inMonth = t => { const [a,b]=pocketBounds(); return t.ts>=a.getTime()&&t.t
 function render(){
   paintBells();
   if(document.body.classList.contains("in-hub")){ renderHub(); }
+  if(document.body.classList.contains("in-fitness")) renderFitness();
   $("title").textContent=TITLES[view];
   $("mswitch").hidden = !(view==="home"||view==="activity");
   $("mlabel").textContent=month.toLocaleDateString("en-GB",{month:"short",year:"numeric"}); 
@@ -4280,12 +4315,12 @@ function openPaste(){
   };
 }
 
-$("exp").onclick=()=>{ const data=JSON.stringify({app:"pocket-ledger",version:APP_VERSION,exported:new Date().toISOString(),tx:S.tx,fd:S.fd,skip:S.skip,rules:S.rules,rate:S.rate},null,1);
+$("exp").onclick=()=>{ const data=JSON.stringify({app:"pocket-ledger",version:APP_VERSION,exported:new Date().toISOString(),tx:S.tx,fd:S.fd,skip:S.skip,rules:S.rules,rate:S.rate,fit:S.fit,cfg:S.cfg.fitMembership?{fitMembership:S.cfg.fitMembership}:{}},null,1);
   const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([data],{type:"application/json"})); a.download="sappy-pocket-"+ymd(Date.now())+".json"; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),4000); };
 $("impBtn").onclick=()=>$("imp").click();
 $("imp").onchange=async e=>{ const f=e.target.files[0]; if(!f) return; try{ const d=JSON.parse(await f.text()); let n=0;
-  ["tx","fd","skip"].forEach(k=>Object.values(d[k]||{}).forEach(o=>{ const l=S[k][o.id]; if(!l||(o.u||0)>(l.u||0)){ S[k][o.id]=o; S.dirty[k+":"+o.id]=1; n++; } }));
-  Object.assign(S.rules,d.rules||{}); persist(); render(); queueSync(); toast("Restored "+n+" records"); }catch(err){ toast("That file isn’t a Pocket Ledger backup"); } e.target.value=""; };
+  ["tx","fd","skip","fit"].forEach(k=>Object.values(d[k]||{}).forEach(o=>{ const l=S[k][o.id]; if(!l||(o.u||0)>(l.u||0)){ S[k][o.id]=o; S.dirty[k+":"+o.id]=1; n++; } }));
+  if(d.cfg&&d.cfg.fitMembership){const o=d.cfg.fitMembership,l=S.cfg.fitMembership;if(!l||(o.u||0)>(l.u||0)){S.cfg.fitMembership=o;S.dirty["cfg:fitMembership"]=1;n++;}} Object.assign(S.rules,d.rules||{}); persist(); render(); queueSync(); toast("Restored "+n+" records"); }catch(err){ toast("That file isn’t a Pocket Ledger backup"); } e.target.value=""; };
 
 document.querySelectorAll("#theme button").forEach(b=>b.onclick=()=>{ S.theme=b.dataset.t; persist(); applyTheme(); renderSettings(); });
 function applyTheme(){ document.documentElement.setAttribute("data-theme",S.theme||"dark");
@@ -4522,6 +4557,7 @@ function screenRoot(){
   if(b.contains("in-set")) return $("setView");
   if(b.contains("in-noti")) return $("notiView");
   if(b.contains("in-travel")) return $("travelView");
+  if(b.contains("in-fitness")) return $("fitnessView");
   return $("v-"+view);
 }
 function playClass(el,cls,i){ el.classList.remove(cls); void el.offsetWidth; el.style.setProperty("--i",i); el.classList.add(cls);
@@ -4538,7 +4574,7 @@ function enterScreen(){
   if(quickBack){ root.querySelectorAll("[data-count]").forEach(el=>{ const v=parseFloat(el.dataset.count); if(isFinite(v)) el.textContent=(el.dataset.prefix||"")+fmt(v,+(el.dataset.dec||0)); }); return; }
   const items=[...root.children].filter(x=>!x.hidden && x.offsetParent!==null);
   // header of the app too
-  if(!["in-hub","in-set","in-noti","in-travel"].some(c=>document.body.classList.contains(c))) playClass(document.querySelector(".bar"),"fadein",0);
+  if(!["in-hub","in-set","in-noti","in-travel","in-fitness"].some(c=>document.body.classList.contains(c))) playClass(document.querySelector(".bar"),"fadein",0);
   items.slice(0,8).forEach((el,i)=>playClass(el,"rise",i));
   // Keep only the first few visible rows staggered so long lists feel immediate.
   root.querySelectorAll(".list .tx, .nrow, .sub, .fd").forEach((el,i)=>{ if(i<8 && el.getBoundingClientRect().top<window.innerHeight+50) playClass(el,"rise",Math.min(i,6)*0.5+1); });
@@ -6897,12 +6933,57 @@ function openLink(id){
 }
 
 function nextLink(){ const l=looseBacks().filter(p=>backSuggestions(p).length); if(l.length && !sheetOpen) openLink(l[0].id); }
+/* =============== Sappy Fitness =============== */
+const FIT_TYPES=[{id:"upper",name:"Upper body",cls:"fit-u"},{id:"lower",name:"Lower body / legs",cls:"fit-l"},{id:"abs",name:"Abs",cls:"fit-a"}];
+let fitMonth=new Date(2026,10,1),fitSelected="2026-11-27",fitSelectedTypes=[];
+function fitnessRecords(){return Object.values(S.fit||{}).filter(x=>live(x)&&x.date&&Array.isArray(x.types)&&x.types.length).sort((a,b)=>b.date.localeCompare(a.date));}
+function fitRecord(date){return (S.fit||{})[date];}
+function fmtFitDate(date){return new Date(fromYmd(date)).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric"});}
+function fitnessMembership(){const v=S.cfg&&S.cfg.fitMembership;if(live(v))return v;const p=activeGymPayment(),c=p&&gymCoverage(p);return c?{start:ymd(c.start),end:ymd(c.end)}:null;}
+function openFitness(){rememberScreen();if(sheetOpen)closeSheet();document.body.classList.remove("in-hub","in-travel","in-set","in-noti");document.body.classList.add("in-fitness");
+  const today=new Date();const r=fitnessRecords();const recent=r.length?r[0].date:"2026-11-27";fitMonth=new Date(+recent.slice(0,4),+recent.slice(5,7)-1,1);fitSelected=recent;
+  fitSelectedTypes=(fitRecord(fitSelected)?.types||[]).slice();window.scrollTo(0,0);renderFitness();enterScreen();}
+function renderFitness(){if(!$("fitHero"))return;const mem=fitnessMembership(),today=ymd(Date.now()),all=fitnessRecords(),counts=Object.fromEntries(FIT_TYPES.map(t=>[t.id,all.filter(r=>r.types.includes(t.id)).length]));
+ let remaining=null,total=null,progress=0;
+ if(mem&&mem.start&&mem.end){remaining=Math.max(0,Math.ceil((fromYmd(mem.end)-fromYmd(today))/864e5));total=Math.max(1,Math.round((fromYmd(mem.end)-fromYmd(mem.start))/864e5));progress=Math.max(0,Math.min(100,(1-remaining/total)*100));}
+ $("fitHero").innerHTML='<div class="fit-hero"><div class="fit-hero-top"><span class="fit-eyebrow">GYM MEMBERSHIP</span><button class="fit-smallbtn" id="fitEditMember">'+(mem?'Edit membership':'Set up')+' ↗</button></div>'+
+  '<div class="fit-big">'+(remaining===null?'—':remaining)+' <small>'+(remaining===null?'days left':'days remaining')+'</small></div>'+
+  '<div class="fit-hero-sub">'+(mem&&mem.start&&mem.end?fmtFitDate(mem.start)+' – '+fmtFitDate(mem.end):'Add your membership dates to see the time available')+'</div>'+
+  (remaining!==null?'<div class="fit-progress"><i style="width:'+progress+'%"></i></div><div class="fit-hero-sub">'+(remaining===0?'Membership ended':'Time elapsed: '+Math.round(progress)+'%')+'</div>':'')+'</div>';
+ $("fitEditMember").onclick=openFitnessMembership;
+ $("fitStats").innerHTML='<div class="fit-tiles"><div class="fit-tile total"><span>Total gym days</span><b>'+all.length+'</b><small>Unique visit dates</small></div>'+
+  FIT_TYPES.map(t=>'<div class="fit-tile"><span>'+t.name+'</span><b>'+counts[t.id]+'</b><small>Sessions</small></div>').join('')+'</div>';
+ const year=fitMonth.getFullYear(),month=fitMonth.getMonth(),first=(new Date(year,month,1).getDay()+6)%7,days=new Date(year,month+1,0).getDate();let cells='';
+ for(let i=0;i<first;i++)cells+='<span></span>';
+ for(let d=1;d<=days;d++){const k=year+'-'+String(month+1).padStart(2,'0')+'-'+String(d).padStart(2,'0'),r=fitRecord(k),types=live(r)?r.types||[]:[];
+  cells+='<button class="fit-day'+(types.length?' recorded':'')+(k===fitSelected?' selected':'')+(k===today?' today':'')+'" data-date="'+k+'" '+(k>today?'disabled':'')+' aria-label="'+fmtFitDate(k)+(types.length?' workout logged':'')+'"><em>'+d+'</em><span class="fit-dots">'+FIT_TYPES.filter(t=>types.includes(t.id)).map(t=>'<i class="fit-dot '+t.cls+'"></i>').join('')+'</span></button>';}
+ $("fitCalendar").innerHTML='<div class="fit-head"><strong>'+fitMonth.toLocaleDateString("en-GB",{month:"long",year:"numeric"})+'</strong><div class="fit-arrows"><button class="fit-nav" id="fitPrev" aria-label="Previous month">‹</button><button class="fit-nav" id="fitNext" aria-label="Next month">›</button></div></div>'+
+  '<div class="fit-week">'+['M','T','W','T','F','S','S'].map(x=>'<span>'+x+'</span>').join('')+'</div><div class="fit-days">'+cells+'</div>'+
+  '<div class="fit-legend">'+FIT_TYPES.map(t=>'<span><i class="fit-dot '+t.cls+'"></i>'+t.name+'</span>').join('')+'</div>';
+ $("fitPrev").onclick=()=>{fitMonth=new Date(year,month-1,1);renderFitness();};
+ $("fitNext").onclick=()=>{fitMonth=new Date(year,month+1,1);renderFitness();};
+ $("fitCalendar").querySelectorAll('[data-date]').forEach(b=>b.onclick=()=>{fitSelected=b.dataset.date;fitSelectedTypes=(live(fitRecord(fitSelected))?fitRecord(fitSelected).types:[]).slice();renderFitness();});
+ $("fitSelection").innerHTML='<div class="fit-selection-top"><b>Log your workout</b><span>'+fmtFitDate(fitSelected)+'</span></div>'+
+  '<div class="fit-options">'+FIT_TYPES.map(t=>'<button class="fit-option'+(fitSelectedTypes.includes(t.id)?' active':'')+'" data-type="'+t.id+'"><i class="fit-dot '+t.cls+'"></i>'+t.name+'</button>').join('')+'</div>'+
+  '<button class="fit-save" id="fitSave">'+(live(fitRecord(fitSelected))?'Update workout':'Save workout')+'</button><div class="fit-note">Select one or more workout types. Clear all and save to remove a visit.</div>';
+ $("fitSelection").querySelectorAll('[data-type]').forEach(b=>b.onclick=()=>{const t=b.dataset.type;fitSelectedTypes=fitSelectedTypes.includes(t)?fitSelectedTypes.filter(x=>x!==t):[...fitSelectedTypes,t];renderFitness();});
+ $("fitSave").onclick=()=>{if(fitSelected>ymd(Date.now()))return toast('Choose today or an earlier date');const r=fitRecord(fitSelected);if(!put('fit',{id:fitSelected,date:fitSelected,types:fitSelectedTypes.slice(),del:!fitSelectedTypes.length}))return;toast(fitSelectedTypes.length?'Workout saved ✓':'Workout removed');};
+ $("fitHistory").innerHTML='<h3>Recent workouts</h3>'+(all.length?all.slice(0,8).map(r=>'<div class="fit-hrow"><div><span>'+fmtFitDate(r.date)+'</span><small>'+r.types.map(x=>FIT_TYPES.find(t=>t.id===x)?.name||x).join(' · ')+'</small></div><button data-edit="'+r.date+'">Edit</button></div>').join(''):'<p class="note">No sessions logged yet. Tap a date above to add your first workout.</p>');
+ $("fitHistory").querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{fitSelected=b.dataset.edit;fitSelectedTypes=(fitRecord(fitSelected)?.types||[]).slice();fitMonth=new Date(+fitSelected.slice(0,4),+fitSelected.slice(5,7)-1,1);renderFitness();$("fitSelection").scrollIntoView({behavior:'smooth',block:'center'});});
+}
+function openFitnessMembership(){const mem=fitnessMembership()||{};openSheet('<h2>Gym membership</h2><p class="note">Set your actual membership start and expiry dates. The days remaining will update automatically.</p>'+
+ '<label class="field"><span>Start date</span><input id="fitMemStart" type="date" value="'+esc(mem.start||'')+'"></label>'+
+ '<label class="field"><span>Expiry date</span><input id="fitMemEnd" type="date" value="'+esc(mem.end||'')+'"></label>'+
+ '<button class="btn full" id="fitMemSave">Save membership</button>');
+ $("fitMemSave").onclick=()=>{const start=$("fitMemStart").value,end=$("fitMemEnd").value;if(!start||!end)return toast('Enter both membership dates');if(end<start)return toast('Expiry must be after start');if(!put('cfg',{id:'fitMembership',start,end}))return;closeSheet();toast('Membership saved ✓');};}
+$("fitBack").onclick=showHub;$("fitMembershipTop").onclick=openFitnessMembership;
+
 /* =============== Sappy Hub =============== */
 /* APP LIST — add a line here for each new app. view: the screen it opens. ready:false = "Coming soon". */
 const APPS = [
   { id:"pocket",  name:"Sappy Pocket",  tag:"Money & expenses",  color:"#CDF46A", icon:"wallet", ready:true  },
   { id:"travel",  name:"Sappy Travel",  tag:"Trips & places",    color:"#8FDDFF", icon:"plane",  ready:true  },
-  { id:"fitness", name:"Sappy Fitness", tag:"Workouts & health", color:"#FF9BBE", icon:"gym",    ready:false }
+  { id:"fitness", name:"Sappy Fitness", tag:"Workouts & health", color:"#FF9BBE", icon:"gym",    ready:true }
 ];
 const HUB_ICONS = {
   wallet:'<path d="M4 7a2 2 0 0 1 2-2h12v4M4 7v10a2 2 0 0 0 2 2h14V9H6a2 2 0 0 1-2-2z"/><circle cx="16" cy="14" r="1.3"/>',
@@ -6937,10 +7018,11 @@ function renderHub(){
   $("hGrid").innerHTML=rest.map(a=>'<button class="h-tile'+(a.ready?'':' soon')+'" data-app="'+a.id+'"'+(a.ready?'':' aria-disabled="true"')+'><span class="ico" style="background:'+a.color+'">'+hsvg(a.icon)+'</span><div><div class="nm">'+esc(a.name)+'</div><div class="tg">'+esc(a.tag)+'</div></div>'+(a.ready?'':'<span class="h-badge">Coming soon</span>')+'</button>').join("");
   document.querySelectorAll("[data-app]").forEach(b=>b.onclick=()=>{ const a=APPS.find(x=>x.id===b.dataset.app); if(a&&a.ready) openApp(a.id); else toast("Coming soon"); });
 }
-function showHub(){ rememberScreen(); if(sheetOpen) closeSheet(); document.body.classList.remove("in-travel","in-set","in-noti"); document.body.classList.add("in-hub"); renderHub(); window.scrollTo(0,0); enterScreen(); }
+function showHub(){ rememberScreen(); if(sheetOpen) closeSheet(); document.body.classList.remove("in-travel","in-set","in-noti","in-fitness"); document.body.classList.add("in-hub"); renderHub(); window.scrollTo(0,0); enterScreen(); }
 function openApp(id){
   if(id==="pocket"){ document.body.classList.remove("in-hub","in-travel"); go("home"); }
   if(id==="travel"){ openTravel(); }
+  if(id==="fitness"){ openFitness(); }
 }
 
  const __oldTrBack=showHub;  $("planAdd").onclick=()=>openPlanForm();
@@ -7016,6 +7098,7 @@ function currentScreen(){
   if(b.contains("in-set")) return "settings";
   if(b.contains("in-hub")) return "hub";
   if(b.contains("in-travel")) return "travel:"+trView;
+  if(b.contains("in-fitness")) return "fitness";
   return "pocket:"+view;
 }
 // Retain a lightweight DOM view of the screen before leaving it.
@@ -7023,7 +7106,7 @@ function currentScreen(){
 const backScreenCache=new Map();
 function retainBackScreen(){
   const key=currentScreen();
-  const id=key==="hub"?"hubView":key==="settings"?"setView":key==="noti"?"notiView":key.startsWith("travel:")?"travelView":"appView";
+  const id=key==="hub"?"hubView":key==="settings"?"setView":key==="noti"?"notiView":key.startsWith("travel:")?"travelView":key==="fitness"?"fitnessView":"appView";
   const source=$(id);
   if(!source)return;
   const copy=source.cloneNode(true);
