@@ -2130,6 +2130,62 @@ body.in-fitness #appView,body.in-fitness #hubView,body.in-fitness #travelView,bo
 .fit-save{background:#FF9BBE;color:#23121B;border:0;width:100%;border-radius:999px;padding:14px;font-weight:800;font-size:14px}.fit-note{font-size:12px;color:var(--soft);font-weight:600;margin-top:12px}
 .fit-history{background:var(--card);border-radius:24px;padding:17px;margin-bottom:20px}.fit-history h3{font-size:17px;margin:0 0 10px}.fit-hrow{border-top:1px solid var(--line);padding:11px 0;display:flex;align-items:center;justify-content:space-between;gap:8px}.fit-hrow span{font-weight:800;font-size:13px}.fit-hrow small{display:block;color:var(--soft);font-size:12px;margin-top:2px}.fit-hrow button{border:0;border-radius:999px;background:var(--card2);color:var(--ink);font-size:12px;font-weight:800;padding:8px 10px}
 
+
+/* v7.3.133 compact Hub and Fitness — keep primary actions above the fold */
+#hubView,#fitnessView{padding:8px 16px 12px}
+#hubView .h-top,#fitnessView .h-top{margin:0 -16px 8px;padding:6px 16px 8px}
+#hubView .h-hello{font-size:13px}
+#hubView .h-title{font-size:clamp(25px,7vw,31px);line-height:1.04;margin:4px 0 12px}
+#hubView .h-title br{display:none}
+#hubView .h-title em::before{content:" "}
+#hFeat{gap:8px}
+#hFeat .h-feat{display:grid;grid-template-columns:38px minmax(0,1fr) 32px;align-items:center;column-gap:9px;row-gap:0;padding:10px 12px;border-radius:22px}
+#hFeat .h-feat .row1{display:contents}
+#hFeat .h-feat .row1 .ico{grid-column:1;grid-row:1/3;width:38px;height:38px;border-radius:12px}
+#hFeat .h-feat .go{grid-column:3;grid-row:1/3;width:32px;height:32px;font-size:20px!important;z-index:1}
+#hFeat .h-feat .nm{grid-column:2;grid-row:1;font-size:18px;margin:0;line-height:1.2}
+#hFeat .h-feat .tg{grid-column:2;grid-row:2;font-size:11px;line-height:1.2}
+#hFeat .h-stats.h-single{grid-column:1/-1;margin-top:7px}
+#hFeat .h-stats.h-single>div,#hFeat .h-feat-travel .h-stats>div{background:#12140D;border-radius:12px;padding:8px 11px;height:71px;display:flex;flex-direction:column;justify-content:center}
+#hFeat .h-stats span{font-size:11px;line-height:1.2}
+#hFeat .h-stats.h-single b{font-size:19px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hFeat .h-stats small{display:block;font-size:10px;color:#C3C8BC;margin-top:2px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hFeat .h-feat-fitness .go{color:#FF9BBE}
+#hubView .h-foot{margin:10px 0 0;font-size:11px}
+#fitnessView .fit-hero{padding:12px 14px;border-radius:22px;margin-bottom:8px}
+#fitnessView .fit-big{font-size:30px;margin:3px 0 2px}
+#fitnessView .fit-big small{font-size:14px}
+#fitnessView .fit-eyebrow,#fitnessView .fit-hero-sub{font-size:11px}
+#fitnessView .fit-smallbtn{padding:6px 10px}
+#fitnessView .fit-progress{height:5px;margin:6px 0 3px}
+#fitnessView .fit-tiles{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-bottom:8px}
+#fitnessView .fit-tile{padding:8px 6px;border-radius:14px;display:flex;flex-direction:column;justify-content:space-between;min-height:65px}
+#fitnessView .fit-tile span{font-size:10px;line-height:1.15}
+#fitnessView .fit-tile b{font-size:23px;margin:2px 0 0;line-height:1}
+#fitnessView .fit-tile small{font-size:9px}
+#fitnessView .fit-calendar{padding:9px 11px;border-radius:20px;margin-bottom:8px}
+#fitnessView .fit-head{margin-bottom:4px}
+#fitnessView .fit-head strong{font-size:15px}
+#fitnessView .fit-nav{width:30px;height:30px;font-size:19px}
+#fitnessView .fit-nav:disabled{opacity:.35}
+#fitnessView .fit-week,#fitnessView .fit-days{gap:2px}
+#fitnessView .fit-week span{padding:1px 0 3px}
+#fitnessView .fit-day{height:clamp(30px,4.4dvh,41px);padding:3px 0 2px;gap:2px;border-radius:9px}
+#fitnessView .fit-day em{font-size:13px}
+#fitnessView .fit-legend{margin-top:5px;font-size:10px;gap:4px}
+#fitnessView .fit-selection{padding:10px 11px;margin-bottom:8px;border-radius:20px}
+#fitnessView .fit-selection-top{margin-bottom:7px}
+#fitnessView .fit-selection-top b{font-size:14px}
+#fitnessView .fit-selection-top span{font-size:11px}
+#fitnessView .fit-options{gap:5px;margin-bottom:7px}
+#fitnessView .fit-option{padding:7px 3px;border-radius:11px;font-size:11px;min-height:39px}
+#fitnessView .fit-option .fit-dot{display:inline-block;margin:0 4px 0 0;width:7px;height:7px}
+#fitnessView .fit-save{padding:10px;min-height:40px}
+#fitnessView .fit-save:disabled{opacity:.45}
+#fitnessView .fit-history{padding:9px 12px;border-radius:16px;margin:0}
+#fitnessView .fit-history summary{font-size:12px}
+@media(max-height:740px){#fitnessView .fit-hero{padding:8px 12px}#fitnessView .fit-big{font-size:26px}#fitnessView .fit-day{height:28px}#fitnessView .fit-tiles{margin-bottom:6px}#fitnessView .fit-tile{min-height:57px}#hubView .h-title{font-size:25px}#hFeat .h-stats.h-single>div{height:63px}#hubView .h-foot{margin-top:6px}}
+
 </style>
 </head>
 <body class="in-hub">
@@ -2160,8 +2216,7 @@ body.in-fitness #appView,body.in-fitness #hubView,body.in-fitness #travelView,bo
   <div id="fitStats"></div>
   <div class="fit-calendar" id="fitCalendar"></div>
   <div class="fit-selection" id="fitSelection"></div>
-  <div class="fit-history" id="fitHistory"></div>
-  <div style="height:30px"></div>
+  <details class="fit-history" id="fitHistoryWrap"><summary>Recent workouts</summary><div id="fitHistory"></div></details>
 </div>
 <div id="notiView" class="hubv">
   <header class="h-top"><div class="h-brand" style="flex:1;margin-left:10px">Notifications</div></header>
@@ -2352,7 +2407,7 @@ body.in-fitness #appView,body.in-fitness #hubView,body.in-fitness #travelView,bo
 <script>
 (function(){
 "use strict";
-const APP_VERSION = "7.3.132";
+const APP_VERSION = "7.3.133";
 
 
 /* ===== auto-update: iPhone keeps old copies, so check a tiny version file every launch ===== */
@@ -6941,7 +6996,7 @@ function fitRecord(date){return (S.fit||{})[date];}
 function fmtFitDate(date){return new Date(fromYmd(date)).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric"});}
 function fitnessMembership(){const v=S.cfg&&S.cfg.fitMembership;if(live(v))return v;const p=activeGymPayment(),c=p&&gymCoverage(p);return c?{start:ymd(c.start),end:ymd(c.end)}:null;}
 function openFitness(){rememberScreen();if(sheetOpen)closeSheet();document.body.classList.remove("in-hub","in-travel","in-set","in-noti");document.body.classList.add("in-fitness");
-  const today=new Date();const r=fitnessRecords();const recent=r.length?r[0].date:"2026-11-27";fitMonth=new Date(+recent.slice(0,4),+recent.slice(5,7)-1,1);fitSelected=recent;
+  const today=new Date();const r=fitnessRecords();const recent=ymd(today);fitMonth=new Date(+recent.slice(0,4),+recent.slice(5,7)-1,1);fitSelected=recent;
   fitSelectedTypes=(fitRecord(fitSelected)?.types||[]).slice();window.scrollTo(0,0);renderFitness();enterScreen();}
 function renderFitness(){if(!$("fitHero"))return;const mem=fitnessMembership(),today=ymd(Date.now()),all=fitnessRecords(),counts=Object.fromEntries(FIT_TYPES.map(t=>[t.id,all.filter(r=>r.types.includes(t.id)).length]));
  let remaining=null,total=null,progress=0;
@@ -6951,7 +7006,7 @@ function renderFitness(){if(!$("fitHero"))return;const mem=fitnessMembership(),t
   '<div class="fit-hero-sub">'+(mem&&mem.start&&mem.end?fmtFitDate(mem.start)+' – '+fmtFitDate(mem.end):'Add your membership dates to see the time available')+'</div>'+
   (remaining!==null?'<div class="fit-progress"><i style="width:'+progress+'%"></i></div><div class="fit-hero-sub">'+(remaining===0?'Membership ended':'Time elapsed: '+Math.round(progress)+'%')+'</div>':'')+'</div>';
  $("fitEditMember").onclick=openFitnessMembership;
- $("fitStats").innerHTML='<div class="fit-tiles"><div class="fit-tile total"><span>Total gym days</span><b>'+all.length+'</b><small>Unique visit dates</small></div>'+
+ $("fitStats").innerHTML='<div class="fit-tiles"><div class="fit-tile total"><span>Total gym days</span><b>'+all.length+'</b></div>'+
   FIT_TYPES.map(t=>'<div class="fit-tile"><span>'+t.name+'</span><b>'+counts[t.id]+'</b><small>Sessions</small></div>').join('')+'</div>';
  const year=fitMonth.getFullYear(),month=fitMonth.getMonth(),first=(new Date(year,month,1).getDay()+6)%7,days=new Date(year,month+1,0).getDate();let cells='';
  for(let i=0;i<first;i++)cells+='<span></span>';
@@ -6960,15 +7015,16 @@ function renderFitness(){if(!$("fitHero"))return;const mem=fitnessMembership(),t
  $("fitCalendar").innerHTML='<div class="fit-head"><strong>'+fitMonth.toLocaleDateString("en-GB",{month:"long",year:"numeric"})+'</strong><div class="fit-arrows"><button class="fit-nav" id="fitPrev" aria-label="Previous month">‹</button><button class="fit-nav" id="fitNext" aria-label="Next month">›</button></div></div>'+
   '<div class="fit-week">'+['M','T','W','T','F','S','S'].map(x=>'<span>'+x+'</span>').join('')+'</div><div class="fit-days">'+cells+'</div>'+
   '<div class="fit-legend">'+FIT_TYPES.map(t=>'<span><i class="fit-dot '+t.cls+'"></i>'+t.name+'</span>').join('')+'</div>';
- $("fitPrev").onclick=()=>{fitMonth=new Date(year,month-1,1);renderFitness();};
- $("fitNext").onclick=()=>{fitMonth=new Date(year,month+1,1);renderFitness();};
+ const moveMonth=delta=>{const target=new Date(year,month+delta,1);if(ymd(target).slice(0,7)>today.slice(0,7))return;fitMonth=target;fitSelected=ymd(new Date(target.getFullYear(),target.getMonth(),Math.min(+fitSelected.slice(8),new Date(target.getFullYear(),target.getMonth()+1,0).getDate())));if(fitSelected>today)fitSelected=today;fitSelectedTypes=(live(fitRecord(fitSelected))?fitRecord(fitSelected).types:[]).slice();renderFitness();};
+ $("fitPrev").onclick=()=>moveMonth(-1);
+ $("fitNext").disabled=ymd(fitMonth).slice(0,7)>=today.slice(0,7);$("fitNext").onclick=()=>moveMonth(1);
  $("fitCalendar").querySelectorAll('[data-date]').forEach(b=>b.onclick=()=>{fitSelected=b.dataset.date;fitSelectedTypes=(live(fitRecord(fitSelected))?fitRecord(fitSelected).types:[]).slice();renderFitness();});
  $("fitSelection").innerHTML='<div class="fit-selection-top"><b>Log your workout</b><span>'+fmtFitDate(fitSelected)+'</span></div>'+
   '<div class="fit-options">'+FIT_TYPES.map(t=>'<button class="fit-option'+(fitSelectedTypes.includes(t.id)?' active':'')+'" data-type="'+t.id+'"><i class="fit-dot '+t.cls+'"></i>'+t.name+'</button>').join('')+'</div>'+
-  '<button class="fit-save" id="fitSave">'+(live(fitRecord(fitSelected))?'Update workout':'Save workout')+'</button><div class="fit-note">Select one or more workout types. Clear all and save to remove a visit.</div>';
+  '<button class="fit-save" id="fitSave"'+(!fitSelectedTypes.length&&!live(fitRecord(fitSelected))?' disabled':'')+'>'+(live(fitRecord(fitSelected))?(fitSelectedTypes.length?'Update workout':'Remove workout'):'Save workout')+'</button>';
  $("fitSelection").querySelectorAll('[data-type]').forEach(b=>b.onclick=()=>{const t=b.dataset.type;fitSelectedTypes=fitSelectedTypes.includes(t)?fitSelectedTypes.filter(x=>x!==t):[...fitSelectedTypes,t];renderFitness();});
  $("fitSave").onclick=()=>{if(fitSelected>ymd(Date.now()))return toast('Choose today or an earlier date');const r=fitRecord(fitSelected);if(!put('fit',{id:fitSelected,date:fitSelected,types:fitSelectedTypes.slice(),del:!fitSelectedTypes.length}))return;toast(fitSelectedTypes.length?'Workout saved ✓':'Workout removed');};
- $("fitHistory").innerHTML='<h3>Recent workouts</h3>'+(all.length?all.slice(0,8).map(r=>'<div class="fit-hrow"><div><span>'+fmtFitDate(r.date)+'</span><small>'+r.types.map(x=>FIT_TYPES.find(t=>t.id===x)?.name||x).join(' · ')+'</small></div><button data-edit="'+r.date+'">Edit</button></div>').join(''):'<p class="note">No sessions logged yet. Tap a date above to add your first workout.</p>');
+ $("fitHistory").innerHTML=(all.length?all.slice(0,8).map(r=>'<div class="fit-hrow"><div><span>'+fmtFitDate(r.date)+'</span><small>'+r.types.map(x=>FIT_TYPES.find(t=>t.id===x)?.name||x).join(' · ')+'</small></div><button data-edit="'+r.date+'">Edit</button></div>').join(''):'<p class="note">No sessions logged yet. Tap a date above to add your first workout.</p>');
  $("fitHistory").querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{fitSelected=b.dataset.edit;fitSelectedTypes=(fitRecord(fitSelected)?.types||[]).slice();fitMonth=new Date(+fitSelected.slice(0,4),+fitSelected.slice(5,7)-1,1);renderFitness();$("fitSelection").scrollIntoView({behavior:'smooth',block:'center'});});
 }
 function openFitnessMembership(){const mem=fitnessMembership()||{};openSheet('<h2>Gym membership</h2><p class="note">Set your actual membership start and expiry dates. The days remaining will update automatically.</p>'+
@@ -6999,8 +7055,9 @@ function renderHub(){
   $("hDate").textContent = new Date().toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"});
   $("hVer").textContent = APP_VERSION;
   const now=new Date(), sp=monthSpend(now.getFullYear(),now.getMonth()).total;
-  const featured=APPS.filter(a=>a.id==="pocket"||a.id==="travel");
-  const rest=APPS.filter(a=>a.id!=="pocket"&&a.id!=="travel");
+  const featured=APPS.filter(a=>a.ready);
+  const rest=APPS.filter(a=>!a.ready);
+  $("hGrid").hidden=!rest.length; document.querySelector("#hubView .h-sec").hidden=!rest.length;
   const featCard=a=>{
     let stats="";
     if(a.id==="pocket"){
@@ -7011,6 +7068,10 @@ function renderHub(){
       const nx=upcoming[0];
       const when=nx?niceDate(nx.date)+" · "+whenWords(daysTo(nx.date)):"Add a planned visit to see it here";
       stats='<div class="h-stats h-single"><div class="h-next-feature"><span>NEXT VISIT</span><b class="h-visit-name">'+(nx?esc(nx.name):'Nothing planned yet')+'</b><small>'+esc(when)+'</small></div></div>';
+    }
+    if(a.id==="fitness"){
+      const prefix=ymd(now).slice(0,7), count=fitnessRecords().filter(r=>r.date.slice(0,7)===prefix&&r.date<=ymd(now)).length;
+      stats='<div class="h-stats h-single"><div><span>Total gym days this month</span><b class="num">'+count+' '+(count===1?'day':'days')+'</b><small>'+now.toLocaleDateString("en-GB",{month:"long",year:"numeric"})+'</small></div></div>';
     }
     return '<button type="button" class="h-feat h-feat-'+a.id+'" data-app="'+a.id+'" style="background:'+a.color+'"><div class="row1"><span class="ico">'+hsvg(a.icon)+'</span><span class="go" aria-hidden="true">›</span></div><div class="nm">'+esc(a.name)+'</div><div class="tg">'+esc(a.tag)+'</div>'+stats+'</button>';
   };
