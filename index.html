@@ -2186,6 +2186,71 @@ body.in-fitness #appView,body.in-fitness #hubView,body.in-fitness #travelView,bo
 #fitnessView .fit-history summary{font-size:12px}
 @media(max-height:740px){#fitnessView .fit-hero{padding:8px 12px}#fitnessView .fit-big{font-size:26px}#fitnessView .fit-day{height:28px}#fitnessView .fit-tiles{margin-bottom:6px}#fitnessView .fit-tile{min-height:57px}#hubView .h-title{font-size:25px}#hFeat .h-stats.h-single>div{height:63px}#hubView .h-foot{margin-top:6px}}
 
+
+/* v7.3.134 — comfortable, viewport-aware sizing */
+body.in-hub #hubView{display:flex;flex-direction:column;min-height:calc(100vh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));min-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));padding:10px 18px 14px}
+#hubView .h-top,#fitnessView .h-top{margin:0 -18px 12px;padding:8px 18px 10px}
+#hubView .h-hello{font-size:15px}
+#hubView .h-title{font-size:clamp(29px,8.8vw,38px);line-height:1.05;margin:6px 0 18px}
+#hubView .h-title br{display:initial}
+#hubView .h-title em::before{content:none}
+#hFeat{flex:1;grid-template-rows:repeat(3,minmax(0,1fr));gap:12px}
+#hFeat .h-feat{grid-template-columns:44px minmax(0,1fr) 39px;grid-template-rows:auto auto 1fr;padding:14px 16px;border-radius:27px;column-gap:11px;min-height:145px}
+#hFeat .h-feat .row1 .ico{width:44px;height:44px;border-radius:14px}
+#hFeat .h-feat .go{width:39px;height:39px;font-size:24px!important}
+#hFeat .h-feat .nm{font-size:22px}
+#hFeat .h-feat .tg{font-size:13px}
+#hFeat .h-stats.h-single{margin-top:10px;align-self:stretch}
+#hFeat .h-stats.h-single>div,#hFeat .h-feat-travel .h-stats>div{height:100%;min-height:65px;padding:10px 14px;border-radius:16px}
+#hFeat .h-stats span{font-size:12px}
+#hFeat .h-stats.h-single b{font-size:23px}
+#hFeat .h-stats small{font-size:12px}
+#hubView .h-foot{margin:14px 0 0;font-size:12px}
+body.in-fitness #fitnessView{display:flex;flex-direction:column;min-height:calc(100vh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));min-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));padding:10px 18px 14px}
+#fitnessView .fit-hero{padding:16px 17px;border-radius:27px;margin-bottom:10px}
+#fitnessView .fit-big{font-size:37px;margin:5px 0 3px}
+#fitnessView .fit-big small{font-size:16px}
+#fitnessView .fit-eyebrow,#fitnessView .fit-hero-sub{font-size:12px}
+#fitnessView .fit-smallbtn{padding:8px 12px}
+#fitnessView .fit-progress{height:6px;margin:9px 0 4px}
+#fitnessView .fit-tiles{gap:7px;margin-bottom:10px}
+#fitnessView .fit-tile{padding:10px 8px;min-height:76px;border-radius:17px}
+#fitnessView .fit-tile span{font-size:12px}
+#fitnessView .fit-tile b{font-size:28px}
+#fitnessView .fit-tile small{font-size:10px}
+#fitnessView .fit-calendar{flex:1;display:flex;flex-direction:column;padding:13px 14px;border-radius:24px;margin-bottom:10px}
+#fitnessView .fit-head{margin-bottom:7px}
+#fitnessView .fit-head strong{font-size:17px}
+#fitnessView .fit-nav{width:35px;height:35px;font-size:22px}
+#fitnessView .fit-week,#fitnessView .fit-days{gap:3px}
+#fitnessView .fit-week span{padding:2px 0 5px}
+#fitnessView .fit-days{flex:1;grid-auto-rows:minmax(34px,1fr)}
+#fitnessView .fit-day{height:100%;min-height:34px;justify-content:center;padding:4px 0;gap:3px;border-radius:11px}
+#fitnessView .fit-day em{font-size:15px}
+#fitnessView .fit-legend{margin-top:8px;font-size:11px}
+#fitnessView .fit-selection{padding:14px;margin-bottom:10px;border-radius:24px}
+#fitnessView .fit-selection-top{margin-bottom:9px}
+#fitnessView .fit-selection-top b{font-size:17px}
+#fitnessView .fit-selection-top span{font-size:12px}
+#fitnessView .fit-options{gap:7px;margin-bottom:9px}
+#fitnessView .fit-option{padding:10px 4px;min-height:45px;font-size:12px;border-radius:14px}
+#fitnessView .fit-save{padding:12px;min-height:44px}
+#fitnessView .fit-history{padding:11px 14px;border-radius:19px}
+#fitnessView .fit-history summary{font-size:13px}
+@media(max-height:780px){
+#hubView .h-title{font-size:29px;margin-bottom:12px}
+#hFeat{gap:9px}
+#hFeat .h-feat{min-height:125px;padding:10px 12px}
+#hFeat .h-stats.h-single>div{min-height:59px}
+#fitnessView .fit-hero{padding:10px 13px}
+#fitnessView .fit-big{font-size:30px}
+#fitnessView .fit-tile{min-height:62px;padding:7px 6px}
+#fitnessView .fit-calendar{padding:9px 11px}
+#fitnessView .fit-days{grid-auto-rows:minmax(29px,1fr)}
+#fitnessView .fit-day{min-height:29px}
+#fitnessView .fit-selection{padding:10px 11px}
+}
+
 </style>
 </head>
 <body class="in-hub">
@@ -2407,7 +2472,7 @@ body.in-fitness #appView,body.in-fitness #hubView,body.in-fitness #travelView,bo
 <script>
 (function(){
 "use strict";
-const APP_VERSION = "7.3.133";
+const APP_VERSION = "7.3.134";
 
 
 /* ===== auto-update: iPhone keeps old copies, so check a tiny version file every launch ===== */
