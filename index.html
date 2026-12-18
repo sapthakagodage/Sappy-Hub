@@ -2342,7 +2342,7 @@ body.in-fitness #fitnessView{display:flex;flex-direction:column;min-height:calc(
         <label class="fl2"><span>Project URL</span><input class="inp" id="sbUrl" placeholder="https://xxxx.supabase.co" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
         <label class="fl2"><span>API key (anon or publishable)</span><input class="inp" id="sbKey" placeholder="eyJ… or sb_publishable_…" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
         <button class="btn full" id="sbSave" style="margin-top:6px">Connect</button>
-        <div class="btns"><button class="btn soft" id="sbSync" style="flex:1">Sync now</button><button class="btn warn" id="sbOff">Disconnect</button></div><button class="btn soft" id="sbRecover" style="width:100%;margin-top:8px">Recover cloud records</button><p class="note" id="pocketStorage"></p>
+        <div class="btns"><button class="btn soft" id="sbSync" style="flex:1">Sync now</button><button class="btn warn" id="sbOff">Disconnect</button></div><button class="btn soft" id="sbRecover" style="width:100%;margin-top:8px">Recover cloud records</button><p class="note" id="pocketStorage"></p><button class="btn soft full" id="pocketProtectStorage" style="margin-top:8px">Protect offline storage</button>
       </div></div>
     </div>
 
@@ -2393,6 +2393,7 @@ body.in-fitness #fitnessView{display:flex;flex-direction:column;min-height:calc(
     </button>
 
 
+    <div class="card" id="pocketLoans"></div>
     <div class="sechead" id="whereHead"><span>Where it went</span><span class="r">Tap a bar</span></div>
     <div class="card" id="whereCard">
       <div class="donut-row">
@@ -2475,9 +2476,9 @@ body.in-fitness #fitnessView{display:flex;flex-direction:column;min-height:calc(
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
-(function(){
+(async function(){
 "use strict";
-const APP_VERSION = "7.3.139";
+const APP_VERSION = "7.3.140";
 
 
 /* ===== auto-update: iPhone keeps old copies, so check a tiny version file every launch ===== */
@@ -2588,6 +2589,8 @@ const CATS = {
   "Transfers":    {i:"swap",  c:"#C2C7BB", k:["transfer","ceft","slips","fund tr","lankapay","justpay","own account"]},
   "Other":        {i:"dots",  c:"#9DA297", k:[]},
   "Paid back":    {i:"back",  c:"#9EE6C6", k:[]},
+  "Borrowed":     {i:"bank",  c:"#F6C9A6", k:[]},
+  "Loan repayment":{i:"swap", c:"#D4B8FF", k:[]},
   "Income":       {i:"income",c:"#CDF46A", k:[]},
   "Interest":     {i:"income",c:"#9EE6C6", k:[]},
   "Fixed deposit":{i:"bank",  c:"#7FD6FF", k:[]}
@@ -2596,7 +2599,7 @@ const PICK = ["Eating out","Groceries","Fuel","Transport","Vehicle","Day out","F
 const SPEND = PICK.concat(["Other"]);
 const catLabel=c=>c==="Other"?"Not sorted yet":c==="Health"?"My Health":c;
 const pocketCat=t=>t.cat==="Health"?"My Health":t.cat; // Legacy Health stays in storage.
-const NOT_SPENDING = new Set(["Transfers","Fixed deposit","Income","Interest","Paid back","Cash"]);
+const NOT_SPENDING = new Set(["Transfers","Fixed deposit","Income","Interest","Paid back","Cash","Borrowed","Loan repayment"]);
 // All spending (including electricity and other Bills) can have actual repayments.
 // Bank debits remain the full amount; the effective personal cost uses linked receipts.
 const canSplitExpense = t => !!t && live(t) && t.type==="out" && !NOT_SPENDING.has(t.cat);
@@ -2678,37 +2681,175 @@ function pocketUnpack(value){
   const entries=Object.entries(value.fields).map(([k,v])=>[k,JSON.parse(pocketDecompress(v))]);
   return Object.fromEntries(entries);
 }
-let S = load(); S.fit=S.fit||{};
-function load(){
-  let raw;
+// IndexedDB is the main store; a small synchronous write-ahead journal in
+// localStorage keeps saves recoverable until the IndexedDB transaction commits.
+const POCKET_JOURNAL="sappy-idb-journal-1";
+let pocketDb=null,pocketEpoch="",pocketRev=0,pocketLast=null,pocketPending=[],pocketPump=null,pocketDbError="";
+const pocketClone=o=>JSON.parse(JSON.stringify(o));
+const pocketOwn=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+const pocketPlain=o=>!!o&&typeof o==="object"&&!Array.isArray(o);
+const pocketSet=(o,k,v)=>Object.defineProperty(o,k,{value:v,writable:true,configurable:true,enumerable:true});
+function pocketDiff(before,after){
+ const ops=[];
+ for(const k of new Set([...Object.keys(before),...Object.keys(after)])){
+  if(!pocketOwn(after,k)){ops.push([k,null]);continue;}
+  const a=before[k],b=after[k];
+  if(pocketPlain(a)&&pocketPlain(b)){
+   for(const sub of new Set([...Object.keys(a),...Object.keys(b)])){
+    if(!pocketOwn(b,sub))ops.push([k,sub]);
+    else if(!pocketOwn(a,sub)||JSON.stringify(a[sub])!==JSON.stringify(b[sub]))ops.push([k,sub,b[sub]]);
+   }
+  }else if(!pocketOwn(before,k)||JSON.stringify(a)!==JSON.stringify(b))ops.push([k,null,b]);
+ }
+ return ops;
+}
+function pocketApply(state,ops){
+ for(const op of ops){
+  const [k,sub,val]=op;
+  if(sub===null){if(op.length===2)delete state[k];else pocketSet(state,k,val);}
+  else{if(!pocketPlain(state[k]))pocketSet(state,k,{});if(op.length===2)delete state[k][sub];else pocketSet(state[k],sub,val);}
+ }
+ return state;
+}
+function pocketOpenDb(){
+ return new Promise((resolve,reject)=>{
+  if(!window.indexedDB){reject(Error("IndexedDB unavailable"));return;}
+  let settled=false;
+  const req=indexedDB.open("sappy-pocket-state",1);
+  const timer=setTimeout(()=>{settled=true;reject(Error("IndexedDB open timed out"));},3500);
+  req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains("state"))req.result.createObjectStore("state");};
+  req.onsuccess=()=>{clearTimeout(timer);if(settled){req.result.close();return;}settled=true;resolve(req.result);};
+  req.onerror=()=>{clearTimeout(timer);if(!settled){settled=true;reject(req.error||Error("IndexedDB unavailable"));}};
+  req.onblocked=()=>{clearTimeout(timer);if(!settled){settled=true;reject(Error("IndexedDB blocked"));}};
+ });
+}
+function pocketReadDb(db){
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction("state","readonly"),req=tx.objectStore("state").get("snapshot");
+  req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>reject(req.error||Error("Snapshot read failed"));
+  tx.onabort=()=>reject(tx.error||Error("Snapshot read aborted"));
+ });
+}
+function pocketWriteDb(db,snapshot,guard=false){
+ return new Promise((resolve,reject)=>{
+  let tx;try{tx=db.transaction("state","readwrite",{durability:"strict"});}catch(e){tx=db.transaction("state","readwrite");}
+  tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error||Error("Snapshot save aborted"));tx.onerror=()=>reject(tx.error||Error("Snapshot save failed"));
+  const store=tx.objectStore("state");
+  if(!guard){store.put(snapshot,"snapshot");return;}
+  const read=store.get("snapshot");
+  read.onsuccess=()=>{
+   const current=read.result;
+   if(!current||current.epoch!==snapshot.epoch){tx.abort();return;}
+   if(current.rev<=snapshot.rev)store.put(snapshot,"snapshot");
+  };
+ });
+}
+function pocketWriteJournal(entries,rev,theme){
+ const envelope={format:POCKET_JOURNAL,epoch:pocketEpoch,rev,theme,entries};
+ try{localStorage.setItem(KEY,JSON.stringify(envelope));}
+ catch(e){const packed=pocketCompress(JSON.stringify(entries));delete envelope.entries;envelope.packed=packed;localStorage.setItem(KEY,JSON.stringify(envelope));}
+}
+function pocketCheckpoint(){
+ if(!pocketDb||pocketPump||!pocketPending.length)return;
+ pocketPump=(async()=>{
   try{
-    raw=localStorage.getItem(KEY);
-    if(raw===null)return blank();
-    const stored=JSON.parse(raw);pocketPacked=stored.format===POCKET_PACK;
-    const data=pocketUnpack(stored);
-    if(!data||!data.tx||typeof data.tx!=="object")throw Error("Invalid stored records");
-    return Object.assign(blank(),data);
-  }catch(e){
-    console.error("Pocket storage could not be read",e);
-    alert("Sappy could not read its saved records. Your data has not been overwritten. Do not clear website data. Please contact support.");
-    throw e;
+   while(pocketPending.length){
+    const rev=pocketRev,state=pocketLast;
+    await pocketWriteDb(pocketDb,{epoch:pocketEpoch,rev,state},true);
+    pocketPending=pocketPending.filter(e=>e.rev>rev);
+    // If pruning fails, the older journal is still safe: replay skips committed revisions.
+    try{const marker=JSON.parse(localStorage.getItem(KEY)||"null");
+      if(marker?.epoch===pocketEpoch&&marker.rev===pocketRev)pocketWriteJournal(pocketPending,pocketRev,pocketLast.theme);
+      else {pocketDbError="Another tab updated storage; reopen this tab";return;}
+    }catch(e){console.warn("Journal compaction delayed",e);}
+    pocketDbError="";
+   }
+  }catch(e){pocketDbError="IndexedDB save pending; journal retained";console.warn("IndexedDB checkpoint failed",e);}
+  finally{pocketPump=null;}
+ })();
+}
+async function load(){
+ let raw;
+ try{
+  raw=localStorage.getItem(KEY);
+  const stored=raw===null?null:JSON.parse(raw);
+  if(stored?.format===POCKET_JOURNAL){
+   // Never replace an unavailable or missing database with an empty account.
+   pocketDb=await pocketOpenDb();
+   const checkpoint=await pocketReadDb(pocketDb);
+   if(!checkpoint||checkpoint.epoch!==stored.epoch||!pocketPlain(checkpoint.state?.tx))throw Error("Missing or wrong IndexedDB snapshot");
+   const entries=stored.entries??JSON.parse(pocketDecompress(stored.packed));
+   if(!Array.isArray(entries))throw Error("Invalid recovery journal");
+   pocketEpoch=checkpoint.epoch;pocketRev=checkpoint.rev;
+   const data=pocketClone(checkpoint.state);
+   for(const entry of entries.filter(e=>e.rev>pocketRev).sort((a,b)=>a.rev-b.rev)){
+    if(entry.rev!==pocketRev+1||!Array.isArray(entry.ops))throw Error("Incomplete recovery journal");
+    pocketApply(data,entry.ops);pocketRev=entry.rev;pocketPending.push(entry);
+   }
+   if(pocketRev<stored.rev)throw Error("Missing recovery entries");
+   pocketLast=pocketClone(data);pocketCheckpoint();
+   return Object.assign(blank(),data);
   }
+  pocketPacked=stored?.format===POCKET_PACK;
+  const data=stored?pocketUnpack(stored):blank();
+  if(!pocketPlain(data?.tx))throw Error("Invalid stored records");
+  const state=Object.assign(blank(),data);
+  let hadDatabase=false;
+  try{
+   const db=await pocketOpenDb();
+   const existing=await pocketReadDb(db);hadDatabase=!!existing;
+   if(raw===null&&existing){
+    // A missing localStorage marker is not permission to erase an intact DB.
+    if(!existing.epoch||!Number.isInteger(existing.rev)||!pocketPlain(existing.state?.tx))throw Error("Invalid existing database");
+    pocketEpoch=existing.epoch;pocketRev=existing.rev;pocketLast=pocketClone(existing.state);
+    pocketWriteJournal([],pocketRev,pocketLast.theme);
+    pocketDb=db;pocketPacked=false;
+    return Object.assign(blank(),pocketClone(pocketLast));
+   }
+   const current=localStorage.getItem(KEY);
+   if(current!==raw)throw Error("Another tab migrated storage; reopen app");
+   const epoch=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);
+   const verified=pocketClone(state);
+   await pocketWriteDb(db,{epoch,rev:0,state:verified});
+   const readback=await pocketReadDb(db);
+   if(readback?.epoch!==epoch||JSON.stringify(readback.state)!==JSON.stringify(verified))throw Error("Migration verification failed");
+   if(localStorage.getItem(KEY)!==raw)throw Error("Another tab migrated storage; reopen app");
+   pocketEpoch=epoch;pocketRev=0;pocketLast=verified;
+   // Atomic replacement only after verified durable copy; quota failure leaves original intact.
+   pocketWriteJournal([],0,state.theme);
+   pocketDb=db;pocketPacked=false;
+  }catch(e){if((raw===null&&hadDatabase)||localStorage.getItem(KEY)!==raw)throw e;pocketDbError="Using legacy storage until IndexedDB is available";console.warn("IndexedDB migration deferred",e);pocketDb=null;}
+  return state;
+ }catch(e){
+  console.error("Pocket storage could not be read",e);
+  alert("Sappy could not read its saved records. Your data has not been overwritten. Do not clear website data. Please contact support.");
+  throw e;
+ }
 }
 function blank(){ return {tracked:{}, topupRules:{}, notiRead:{}, name:"Sapthaka", tx:{}, fd:{}, sub:{}, skip:{}, cfg:{}, bankByAcct:{}, pv:0, rules:{}, rate:{AUD:200, USD:300, at:0}, sb:{url:"",key:""}, lastPull:"", dirty:{}, theme:"dark"}; }
+let S=await load();S.fit=S.fit||{};
 function persist(){
-  try{
-    // Keep existing plain JSON format until it approaches quota. If it fails,
-    // atomically replace the SAME key with a lossless packed copy.
-    const raw=JSON.stringify(S);
-    if(!pocketPacked){
-      try{localStorage.setItem(KEY,raw);return true;}
-      catch(e){if(e.name!=="QuotaExceededError"&&e.name!=="NS_ERROR_DOM_QUOTA_REACHED")throw e;}
-    }
-    const packed=pocketPack(S);
-    localStorage.setItem(KEY,packed.length<raw.length?packed:raw);
-    pocketPacked=packed.length<raw.length;
-    return true;
-  }catch(e){console.warn("Could not save Pocket records",e);toast("Not saved: app storage is full or unavailable. Keep your SMS and download a backup.");return false;}
+ try{
+  if(pocketDb){
+   const marker=JSON.parse(localStorage.getItem(KEY)||"null");
+   if(marker?.epoch!==pocketEpoch||marker.rev!==pocketRev){pocketDbError="Another tab updated storage; reopen this tab";toast("Another Sappy tab saved changes. Reopen this app before editing.");return false;}
+   const snapshot=pocketClone(S),ops=pocketDiff(pocketLast,snapshot);
+   if(!ops.length){pocketCheckpoint();return true;}
+   const rev=pocketRev+1,entries=pocketPending.concat({rev,ops});
+   // Journal is synchronous and atomic. Never acknowledge a save before this succeeds.
+   pocketWriteJournal(entries,rev,snapshot.theme);
+   pocketLast=snapshot;pocketRev=rev;pocketPending=entries;pocketCheckpoint();return true;
+  }
+  const raw=JSON.stringify(S);
+  if(!pocketPacked){
+   try{localStorage.setItem(KEY,raw);return true;}
+   catch(e){if(e.name!=="QuotaExceededError"&&e.name!=="NS_ERROR_DOM_QUOTA_REACHED")throw e;}
+  }
+  const packed=pocketPack(S);
+  localStorage.setItem(KEY,packed.length<raw.length?packed:raw);
+  pocketPacked=packed.length<raw.length;
+  return true;
+ }catch(e){console.warn("Could not save Pocket records",e);toast("Not saved: app storage is full or unavailable. Keep your SMS and download a backup.");return false;}
 }
 const live = o => o && !o.del;
 
@@ -3394,7 +3535,7 @@ function openPocketInsights(){
       '<div class="ins-ledger-headings ins-ledger-four"><span>Month</span><span>Income</span><span>Spent</span><span>Saved</span></div>'+
       '<div class="ins-ledger ins-ledger-four-rows">'+rows+'</div>'+
       '<div class="ins-fx-compact"><span>AUD → LKR</span><b>1 AUD ≈ '+money(fx)+'</b></div>'+
-      '<p class="ins-method-note">'+fxNote+'. Saved = income − expenses. Fixed deposits and transfers are not included. AUD and LKR salary count in the calendar month received, even when paid on the 23rd–25th. Older unrecorded savings do not affect these figures.</p></div>');
+      '<p class="ins-method-note">'+fxNote+'. Saved = income − expenses. Fixed deposits, transfers and loan principal are not included. Loan repayments are tracked separately on Overview. AUD and LKR salary count in the calendar month received, even when paid on the 23rd–25th. Older unrecorded savings do not affect these figures.</p></div>');
     document.querySelectorAll(".ins-range button").forEach(b=>b.onclick=()=>{range=Number(b.dataset.range);draw();});
     // Open at the rightmost (current) month. Both 6M and 12M remain scrollable left.
     requestAnimationFrame(()=>requestAnimationFrame(()=>{
@@ -3513,12 +3654,14 @@ function openSort(id){
   const left=unsorted().length;
   openSheet('<h2>'+(t.type==="in"?"Money received — what was it?":"Which category?")+'</h2><div class="note">'+(left>1?left+' payments to sort · ':'')+(t.type==="in"?"Choose Paid back for repayments, Interest for bank interest, or Income for earnings.":"Pick one. It’s remembered for this shop.")+'</div>'+
     '<div class="sortcard"><b>'+esc(t.merchant)+'</b><span class="num">−'+(t.cur==="LKR"?"Rs ":esc(t.cur)+" ")+fmt(t.amount,t.cur==="LKR"?0:2)+' · '+new Date(t.ts).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})+(t.bank&&t.bank!=="Bank"?' · '+esc(t.bank):'')+'</span></div>'+
+    loanActionHtml(t)+
     catPicker(t.type==="in"?["Paid back","Income","Interest","Transfers"]:PICK.concat(["Fixed deposit","Other"]),null)+
     (t.type==="out"?categorySplitWidget():"")+
     (t.type==="in"?"":gymPicker(t,null))+
     '<label class="chk"><input type="checkbox" id="srem" checked> Always use this for '+esc(t.merchant)+'</label>'+
     '<div class="btns"><button class="btn" id="sSave" style="flex:1">Save</button><button class="btn soft" id="sLater">Later</button></div>'+
     '<button type="button" class="btn warn" id="sDelete" style="width:100%;margin-top:10px;text-align:center">Delete payment</button>');
+  wireLoanAction(t);
   const updateGym=t.type==="in"?()=>{}:wireGymPicker(t,()=>cat);
   const categoryCtrl=t.type==="out"?wireCategorySplit(c=>{cat=c;updateGym();},t.catSplits,()=>t.amount):null;
   if(!categoryCtrl)wirePicker(c=>{cat=c;updateGym();});
@@ -3637,6 +3780,7 @@ function renderHome(){
   $("balAccts").hidden=false;
   $("cashValue").textContent=rs(cashBalance().balance);
   $("cashWallet").onclick=openCashWallet;
+  renderPocketLoans();
 
   // donut + colourful bars
   $("whereCard").hidden=$("whereHead").hidden=!rows.length;
@@ -4007,7 +4151,7 @@ function renderActivity(){
   $("achips").hidden=al.length<2;
   $("achips").innerHTML='<button class="chip'+(accFilter==="all"?' on':'')+'" data-a="all">All accounts</button>'+al.map(a=>'<button class="chip'+(accFilter===a.k?' on':'')+'" data-a="'+esc(a.k)+'">'+esc(a.name)+'</button>').join("");
   $("achips").querySelectorAll(".chip").forEach(b=>b.onclick=()=>{ accFilter=b.dataset.a; renderActivity(); });
-  const opts=["All","Spending","Cash movements","Income","Interest","Paid back","Fixed deposit"];
+  const opts=["All","Spending","Cash movements","Income","Interest","Paid back","Loans","Fixed deposit"];
   $("fchips").innerHTML=opts.map(o=>'<button class="chip'+(o===filter?' on':'')+'" data-f="'+esc(o)+'">'+esc(o)+'</button>').join("");
   $("fchips").querySelectorAll(".chip").forEach(b=>b.onclick=()=>{filter=b.dataset.f; renderActivity();});
   const q=$("q").value.trim().toLowerCase();
@@ -4020,6 +4164,7 @@ function renderActivity(){
   else if(filter==="Income") list=list.filter(t=>t.type==="in"&&t.cat==="Income");
   else if(filter==="Interest") list=list.filter(t=>t.type==="in"&&t.cat==="Interest");
   else if(filter==="Paid back") list=list.filter(t=>t.cat==="Paid back");
+  else if(filter==="Loans") list=list.filter(t=>t.cat==="Borrowed"||t.cat==="Loan repayment");
   else if(filter==="Fixed deposit") list=list.filter(t=>t.cat==="Fixed deposit");
   if(q) list=list.filter(t=>(t.merchant+" "+(t.note||"")+" "+t.bank+" "+pocketCategoryNames(t)).toLowerCase().includes(q));
   listInto($("allList"), list, "Nothing for this month yet.");
@@ -4056,7 +4201,7 @@ function renderSavings(){
 function renderSettings(){
   showLatest();
   $("ver").textContent="v"+APP_VERSION;
-  try{const stored=localStorage.getItem(KEY)||"";$("pocketStorage").textContent="App data: "+(stored.length*2/1048576).toFixed(2)+" MB (approx.)"+(pocketPacked?" · losslessly compressed":"");}catch(e){$("pocketStorage").textContent="Storage unavailable";}
+  try{const size=new TextEncoder().encode(JSON.stringify(S)).length;$("pocketStorage").textContent="App data: "+(size/1048576).toFixed(2)+" MB · "+(pocketDb?"IndexedDB"+(pocketPending.length?" · recovery journal pending":" · saved"):"legacy browser storage")+(pocketDbError?" · "+pocketDbError:"");}catch(e){$("pocketStorage").textContent="Storage unavailable";}
   $("sbUrl").value=S.sb.url; $("sbKey").value=S.sb.key;
   document.querySelectorAll("#theme button").forEach(b=>b.classList.toggle("on",b.dataset.t===S.theme));
   setPill(!sbOn()?"off":(S.sb.err?"err":"ok"), S.sb.err);
@@ -4230,7 +4375,10 @@ function sideAccounts(){
 }
 function openTx(id,edit){
   if(!edit && isUnsorted(S.tx[id]) && S.tx[id].bank!=="Cash"){ openSort(id); return; }
-  const t=S.tx[id]; if(!t) return; let cat=pocketCat(t);
+  const t=S.tx[id]; if(!t) return;
+  if(t.cat==="Borrowed")return openLoanDetail(t.id);
+  if(t.cat==="Loan repayment")return openLoanRepayment(t.id);
+  let cat=pocketCat(t);
   const topOpts=(t.type==="out"&&t.balance!=null)?sideAccounts().filter(k=>k.split("|")[0]!==t.bank||k.split("|")[1]!==t.acct):[];
   let topSel=t.topup||"";
   const cats = t.type==="in"?["Income","Interest","Paid back","Transfers"]:[...PICK,"Fixed deposit","Other"];
@@ -4245,6 +4393,7 @@ function openTx(id,edit){
       :'<div class="note num">'+(t.type==="in"?"+":"−")+esc(t.cur)+' '+fmt(t.amount,2)+(t.cur!=="LKR"?(t.fxReal?' = '+rs(lkrOf(t))+' (HNB rate '+t.fx+')':' ≈ '+rs(lkrOf(t))+' (market rate)'):'')+' · '+new Date(t.ts).toLocaleString("en-GB",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"})+'</div>')+
     
     (t.type==="in"&&t.cat==="Paid back"?'<div class="sharebar"><div><span>Paid back for</span><b>'+esc(linksOf(t).map(k=>S.tx[k].merchant).join(" + ")||"Not linked")+'</b><i>Link multiple people to the same expense</i></div><button class="btn soft" id="txLink">'+(linksOf(t).length?"Manage":"Link")+'</button></div>':'')+
+    loanActionHtml(t)+
     personalExpenseDetailHtml(t)+
     pocketReceivedContributionHtml(t)+
     (t.raw?'<div class="raw">'+esc(t.raw)+'</div>':'<div style="height:10px"></div>')+
@@ -4256,6 +4405,7 @@ function openTx(id,edit){
     (topOpts.length?'<div class="topbox"><div class="tq">Moved to another account?</div>'+topOpts.map(k=>'<button type="button" class="topb'+(t.topup===k?' on':'')+'" data-k="'+esc(k)+'">'+(t.topup===k?'✓ ':'')+'Top-up to '+esc(k.replace("|"," ••"))+'</button>').join("")+'</div>':'')+
     '<label class="field"><span>Note</span><input id="tnote" value="'+esc(t.note||"")+'" placeholder="Add a note"></label>'+
     '<div class="btns"><button class="btn" id="tsave" style="flex:1">Save</button><button class="btn warn" id="tdel">Delete</button></div>');
+  wireLoanAction(t);
   const updateGym=wireGymPicker(t,()=>cat);
   // The category controller must exist in the editor before Save and top-up actions use it.
   // Without it, saving a gym package throws a ReferenceError and nothing is persisted.
@@ -4313,7 +4463,7 @@ function openTx(id,edit){
       toast("Added to Savings. Tap it there to set the rate."); closeSheet(); return;
     }
     if($("rem")&&$("rem").checked){ const k=name.toLowerCase(); S.rules[k]=cat; saveRules();
-      Object.values(S.tx).filter(o=>live(o)&&o.id!==t.id&&o.merchant.toLowerCase()===k&&pocketCat(o)!==cat).forEach(o=>put("tx",Object.assign({},o,{cat,catSet:true}))); }
+      Object.values(S.tx).filter(o=>live(o)&&o.id!==t.id&&!isLoanTransaction(o)&&o.merchant.toLowerCase()===k&&pocketCat(o)!==cat).forEach(o=>put("tx",Object.assign({},o,{cat,catSet:true}))); }
     if(askBal){ toast("Saved. Now set the "+askBal.split("|")[0]+" balance"); setTimeout(()=>openSetBal(askBal),350); return; }
     closeSheet(); toast("Saved");
   };
@@ -4321,6 +4471,123 @@ function openTx(id,edit){
     if(!confirm("Delete this payment permanently?")) return;
     deletePayment(t.id);
   };
+}
+
+/* Personal borrowing: one received transaction is the principal.
+   Repayments refer to its existing ID; never invent a second bank debit. */
+function isLoanTransaction(t){return !!t&&(t.cat==="Borrowed"||t.cat==="Loan repayment");}
+function loanPayments(id,exclude=""){return txList().filter(t=>t.id!==exclude&&t.type==="out"&&t.cat==="Loan repayment"&&t.loanId===id);}
+function loanTotals(t,exclude=""){
+ const principal=Math.round(Number(t.amount)*100);
+ const paid=loanPayments(t.id,exclude).reduce((sum,p)=>sum+Math.round(Number(p.amount)*100),0);
+ return {principal:principal/100,paid:paid/100,left:Math.max(0,principal-paid)/100};
+}
+function loanList(){return txList().filter(t=>t.type==="in"&&t.cat==="Borrowed"&&(t.cur||"LKR")==="LKR");}
+function loanActionHtml(t){
+ if((t.cur||"LKR")!=="LKR"||t.isFd||t.cat==="Fixed deposit")return "";
+ return '<button class="btn soft full" type="button" id="loanAction" style="margin:12px 0">'+(t.type==="in"?"Mark as borrowed money":"Link as loan repayment")+'</button>';
+}
+function wireLoanAction(t){if($("loanAction"))$("loanAction").onclick=()=>t.type==="in"?openLoanSetup(t.id):openLoanRepayment(t.id);}
+function renderPocketLoans(){
+ const box=$("pocketLoans"),loans=loanList(),active=loans.filter(t=>loanTotals(t).left>0),left=active.reduce((n,t)=>n+loanTotals(t).left,0);
+ const monthPaid=txList().filter(t=>t.cat==="Loan repayment"&&inMonth(t)).reduce((n,t)=>n+Number(t.amount),0);
+ box.innerHTML='<div class="shead"><h3>Money I owe</h3><button class="addbtn" id="loanAdd" aria-label="Track borrowed money">+</button></div>'+
+ '<div class="sumtile"><span>Outstanding balance</span><b class="num">'+rs(left)+'</b></div>'+
+ (monthPaid?'<div class="note" style="margin:8px 0">Repaid this month: '+rs(monthPaid)+'</div>':'')+
+ (loans.length?loans.map(t=>{const v=loanTotals(t);return '<button class="fd" type="button" data-loan="'+esc(t.id)+'"><div class="top"><span>'+esc(t.loanName||t.merchant)+'</span><span class="num">'+(v.left?rs(v.left):"Settled")+'</span></div><div class="sub"><span>'+rs(v.paid)+' paid of '+rs(v.principal)+'</span><span>'+((t.loanMonthly>0&&v.left>0)?rs(Math.min(v.left,t.loanMonthly))+' / month':'')+'</span></div><div class="prog"><i style="width:'+Math.min(100,v.principal?v.paid/v.principal*100:0)+'%"></i></div></button>';}).join(""):'<p class="note" style="margin:8px 0">No loans recorded. Use + to link money you already received.</p>');
+ $("loanAdd").onclick=()=>openLoanSource();
+ box.querySelectorAll("[data-loan]").forEach(b=>b.onclick=()=>openLoanDetail(b.dataset.loan));
+}
+function loanCandidatePicker(title,help,records,select){
+ openSheet('<h2>'+esc(title)+'</h2><p class="note">'+esc(help)+'</p><label class="field"><span>Search existing transactions</span><input id="loanSearch" type="search" placeholder="Name or amount"></label><div id="loanCandidates" class="list"></div>');
+ const draw=()=>{
+  const q=$("loanSearch").value.trim().toLowerCase();
+  const matches=records.filter(t=>!q||(t.merchant+" "+(t.note||"")+" "+t.amount+" "+fmt(t.amount,2)+" "+fmt(t.amount)).toLowerCase().includes(q)).slice(0,100);
+  $("loanCandidates").innerHTML=matches.length?matches.map(t=>txHtml(t)).join(""):'<div class="empty">No matching transactions. Add or import the original payment first if it is missing.</div>';
+  $("loanCandidates").querySelectorAll("[data-id]").forEach(b=>b.onclick=()=>select(b.dataset.id));
+ };
+ $("loanSearch").addEventListener("input",draw);draw();
+}
+function openLoanSource(){
+ loanCandidatePicker("Choose borrowed money","Select the original money received, including any entry currently marked Paid back.",txList().filter(t=>t.type==="in"&&(t.cur||"LKR")==="LKR"&&!isLoanTransaction(t)&&!t.isFd&&t.cat!=="Fixed deposit"),openLoanSetup);
+}
+function loanPrior(t){return {cat:t.cat,catSet:t.catSet,links:t.links,linkTo:t.linkTo,catSplits:t.catSplits,topup:t.topup,own:t.own};}
+function loanRevert(t){
+ const n=Object.assign({},t);const prior=t.loanPrior||{cat:"Other",catSet:false};
+ for(const key of ["cat","catSet","links","linkTo","catSplits","topup","own"])delete n[key];
+ Object.assign(n,prior);
+ for(const key of ["loanId","loanName","loanMonthly","loanFirst","loanPrior"])delete n[key];
+ return n;
+}
+function openLoanSetup(id){
+ const t=S.tx[id];if(!live(t)||t.type!=="in"||(t.cur||"LKR")!=="LKR"||t.isFd||t.cat==="Fixed deposit")return toast("Choose a received LKR transaction");
+ openSheet('<h2>'+(t.cat==="Borrowed"?"Edit repayment plan":"Track borrowed money")+'</h2><div class="sumtile"><span>Original amount received</span><b class="num">'+rs(t.amount)+'</b></div>'+
+ '<p class="note">This marks the existing receipt as borrowed principal, not salary or a payback. It does not create another transaction.</p>'+
+ '<label class="field"><span>Person I owe</span><input id="loanName" value="'+esc(t.loanName||t.merchant)+'" autocomplete="off"></label>'+
+ '<label class="field"><span>Monthly repayment (optional)</span><input id="loanMonthly" inputmode="decimal" class="num" value="'+esc(t.loanMonthly||"")+'" placeholder="0.00"></label>'+
+ '<label class="field pocket-date-field"><span>First planned repayment date</span><input id="loanFirst" type="date" value="'+esc(t.loanFirst||ymd(Date.now()))+'"></label>'+
+ '<button class="btn full" id="loanSave">Save loan</button>');
+ $("loanSave").onclick=()=>{
+  const name=$("loanName").value.trim(),raw=$("loanMonthly").value.replace(/,/g,"").trim(),monthly=raw?Number(raw):0,first=$("loanFirst").value;
+  if(!name||!Number.isFinite(monthly)||monthly<0||monthly>Number(t.amount))return toast("Check name and monthly repayment amount");
+  if(monthly>0&&!first)return toast("Choose a first repayment date");
+  const current=S.tx[id];if(!live(current)||current.u!==t.u)return toast("Transaction changed; reopen it");
+  const n=Object.assign({},current,{cat:"Borrowed",catSet:true,loanName:name,loanMonthly:Math.round(monthly*100)/100,loanFirst:first,loanPrior:current.loanPrior||loanPrior(current)});
+  for(const k of ["links","linkTo","catSplits","topup","own"])delete n[k];
+  if(!put("tx",n))return;openLoanDetail(id);toast("Loan saved");
+ };
+}
+function loanSchedule(t){
+ const v=loanTotals(t),monthly=Number(t.loanMonthly);
+ if(!v.left||!(monthly>0)||!t.loanFirst)return [];
+ let due=fromYmd(t.loanFirst);if(!Number.isFinite(due))return [];
+ const start=new Date(due),paidC=Math.round(v.paid*100),monthlyC=Math.round(monthly*100),principalC=Math.round(v.principal*100);
+ if(!monthlyC)return [];
+ const firstIndex=Math.floor(paidC/monthlyC),total=Math.ceil(principalC/monthlyC),rows=[];
+ for(let i=firstIndex;i<total&&rows.length<24;i++){
+  const month=new Date(start.getFullYear(),start.getMonth()+i,1,12);
+  const day=Math.min(start.getDate(),new Date(month.getFullYear(),month.getMonth()+1,0).getDate());
+  month.setDate(day);
+  const from=i*monthlyC,to=Math.min(principalC,(i+1)*monthlyC);
+  const amount=Math.max(0,to-Math.max(from,paidC))/100;
+  if(amount>0)rows.push({date:ymd(month),amount});
+ }
+ return rows;
+}
+function openLoanDetail(id){
+ const t=S.tx[id];if(!live(t)||t.cat!=="Borrowed")return toast("Loan no longer available");
+ const v=loanTotals(t),payments=loanPayments(id),schedule=loanSchedule(t);
+ openSheet('<h2>'+esc(t.loanName||t.merchant)+'</h2><div class="sumtile"><span>Still to repay</span><b class="num">'+rs(v.left)+'</b></div>'+
+ '<div class="bal accrow"><span>Borrowed</span><b>'+rs(v.principal)+'</b></div><div class="bal accrow"><span>Already repaid</span><b>'+rs(v.paid)+'</b></div>'+
+ '<p class="note">Received '+esc(ymd(t.ts))+' · '+esc(t.bank||"Manual")+'</p>'+
+ (v.paid>v.principal?'<p class="note">Linked payments exceed the original principal. Review them below.</p>':'')+
+ '<div class="btns"><button class="btn soft" id="loanPlanEdit" style="flex:1">Edit plan</button>'+(v.left>0?'<button class="btn" id="loanLinkPay" style="flex:1">Link repayment</button>':'')+'</div>'+
+ (schedule.length?'<div class="sechead" style="margin-top:20px"><span>Planned repayments</span></div>'+schedule.map(r=>'<div class="bal accrow"><span>'+esc(new Date(fromYmd(r.date)).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"}))+'</span><b>'+rs(r.amount)+'</b></div>').join("")+'<p class="note">Planned only. Balance changes when you link an actual payment.</p>':'')+
+ '<div class="sechead" style="margin-top:20px"><span>Actual repayments</span></div><div class="list" id="loanPayments">'+(payments.length?payments.map(t=>txHtml(t)).join(""):'<div class="empty">No repayments linked yet.</div>')+'</div>'+
+ (!payments.length?'<button class="btn soft full" id="loanUndo" style="margin-top:12px">Undo loan classification</button>':''));
+ $("loanPlanEdit").onclick=()=>openLoanSetup(id);
+ if($("loanLinkPay"))$("loanLinkPay").onclick=()=>loanCandidatePicker("Link an existing repayment","Select the actual bank or cash payment already recorded in Activity.",txList().filter(p=>p.type==="out"&&(p.cur||"LKR")==="LKR"&&!p.isFd&&p.cat!=="Fixed deposit"&&!isLoanTransaction(p)&&p.ts>=t.ts&&p.amount<=v.left+.001),pid=>openLoanRepayment(pid,id));
+ $("loanPayments").querySelectorAll("[data-id]").forEach(b=>b.onclick=()=>openLoanRepayment(b.dataset.id,id));
+ if($("loanUndo"))$("loanUndo").onclick=()=>{if(loanPayments(id).length)return toast("Unlink repayments first");if(!confirm("Restore the original transaction category?"))return;if(put("tx",loanRevert(S.tx[id])))closeSheet();};
+}
+function openLoanRepayment(id,preferred=""){
+ const t=S.tx[id];if(!live(t)||t.type!=="out"||(t.cur||"LKR")!=="LKR"||t.isFd||t.cat==="Fixed deposit")return toast("Choose an outgoing LKR payment");
+ const eligible=loanList().filter(l=>l.ts<=t.ts&&(l.id===t.loanId||loanTotals(l,id).left>0));
+ let chosen=preferred||t.loanId||eligible[0]?.id||"";
+ openSheet('<h2>Link loan repayment</h2><div class="sumtile"><span>'+esc(t.merchant)+'</span><b class="num">'+rs(t.amount)+'</b></div>'+
+ '<p class="note">Use only the amount actually paid. Linking the original debit reduces the loan without creating a second payment.</p>'+
+ (eligible.length?'<label class="field"><span>Loan to repay</span><select id="loanSelect">'+eligible.map(l=>'<option value="'+esc(l.id)+'"'+(l.id===chosen?" selected":"")+'>'+esc(l.loanName||l.merchant)+' · '+rs(loanTotals(l,id).left)+' remaining</option>').join("")+'</select></label><button class="btn full" id="loanRepaySave">Link repayment</button>':'<p class="note">No eligible loan. First mark the original incoming transaction as borrowed money.</p>')+
+ (t.cat==="Loan repayment"?'<button class="btn soft full" id="loanUnlink" style="margin-top:10px">Unlink repayment</button>':''));
+ if($("loanRepaySave"))$("loanRepaySave").onclick=()=>{
+  const l=S.tx[$("loanSelect").value],current=S.tx[id];
+  if(!live(current)||current.u!==t.u||!live(l)||l.cat!=="Borrowed")return toast("Transaction or loan changed; reopen it");
+  const v=loanTotals(l,id);
+  if(current.ts<l.ts||!(current.amount>0)||Math.round(current.amount*100)>Math.round(v.left*100))return toast("Payment cannot exceed the remaining loan");
+  const n=Object.assign({},current,{cat:"Loan repayment",catSet:true,loanId:l.id,loanPrior:current.loanPrior||loanPrior(current)});
+  for(const k of ["links","linkTo","catSplits","topup","own"])delete n[k];
+  if(!put("tx",n))return;openLoanDetail(l.id);toast("Repayment linked");
+ };
+ if($("loanUnlink"))$("loanUnlink").onclick=()=>{if(!confirm("Unlink this payment and restore its original category?"))return;const prior=t.loanId;if(!put("tx",loanRevert(S.tx[id])))return;if(live(S.tx[prior])&&S.tx[prior].cat==="Borrowed")openLoanDetail(prior);else closeSheet();};
 }
 
 function openAdd(cashOnly=false){
@@ -4588,6 +4855,7 @@ function openPaste(){
   };
 }
 
+$("pocketProtectStorage").onclick=async()=>{try{if(!navigator.storage?.persist){toast("Browser storage protection is unavailable");return;}const granted=await navigator.storage.persist();toast(granted?"Offline storage protection enabled":"Browser did not grant extra protection. Keep cloud sync on.");}catch(e){toast("Storage protection unavailable on this device");}};
 $("exp").onclick=()=>{ const data=JSON.stringify({app:"pocket-ledger",version:APP_VERSION,exported:new Date().toISOString(),tx:S.tx,fd:S.fd,skip:S.skip,rules:S.rules,rate:S.rate,fit:S.fit,cfg:S.cfg.fitMembership?{fitMembership:S.cfg.fitMembership}:{}},null,1);
   const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([data],{type:"application/json"})); a.download="sappy-pocket-"+ymd(Date.now())+".json"; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),4000); };
 $("impBtn").onclick=()=>$("imp").click();
