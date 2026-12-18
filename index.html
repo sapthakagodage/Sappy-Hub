@@ -1878,6 +1878,10 @@ nav.tabs{position:fixed;bottom:0;left:0;right:0}
 .hc-accts .fx-account{display:flex;align-items:center;justify-content:space-between;gap:8px;white-space:normal;border:1px solid #343C2D;background:#182015;color:#F1F7E9;border-radius:var(--r-md);padding:12px 13px;min-width:0;box-shadow:none}
 .hc-accts .fx-account-name{font-size:12px;font-weight:800;color:#E8EFE0;min-width:0;padding:0;background:none;white-space:normal}
 .hc-accts .fx-account-name small{display:block;margin-top:3px;font-size:10px;font-weight:600;color:#B0C3A5}
+.hc-accts button.fx-account{width:100%;font:inherit;text-align:left;cursor:pointer}
+.hc-accts button.fx-account:focus-visible{outline:2px solid #CDF46A;outline-offset:2px}
+.hc-accts button.fx-account:active{background:#293524}
+.hc-accts .fx-account-name .fx-edit-hint{color:#CDF46A}
 .hc-accts .fx-account-money{text-align:right;min-width:0;white-space:normal}
 .hc-accts .fx-account-money b{display:block;font-size:15px;font-weight:800;letter-spacing:-.02em;color:#CDF46A;white-space:nowrap}
 .hc-accts .fx-account-money small{display:block;margin-top:3px;font-size:10px;color:#B0C3A5}
@@ -2477,7 +2481,7 @@ body.in-fitness #fitnessView{display:flex;flex-direction:column;min-height:calc(
 <script>
 (function(){
 "use strict";
-const APP_VERSION = "7.3.137";
+const APP_VERSION = "7.3.138";
 
 
 /* ===== auto-update: iPhone keeps old copies, so check a tiny version file every launch ===== */
@@ -3611,7 +3615,8 @@ function renderHome(){
   $("hcBals").style.gridTemplateColumns=accs.length>1?"repeat(2,minmax(0,1fr))":"1fr";
   $("hcBals").hidden=!accs.length;
   $("hcBals").querySelectorAll("[data-key]").forEach(b=>b.onclick=()=>openSetBal(b.dataset.key));
-  $("balAccts").innerHTML=fx.map(b=>'<div class="fx-account"><span class="fx-account-name">'+esc(b.bank)+(b.acct?' ••'+esc(b.acct):'')+' <small>'+esc(b.cur)+' account</small></span><span class="fx-account-money"><b class="num">'+esc(b.cur)+' '+fmt(b.balance,2)+'</b><small>≈ '+rs(b.lkr)+'</small></span></div>').join("");
+  $("balAccts").innerHTML=fx.map(overviewFxAccountHtml).join("");
+  $("balAccts").querySelectorAll("[data-edit-aud]").forEach(b=>b.onclick=openManualAudBalance);
   $("balAccts").hidden=!fx.length;
   $("cashValue").textContent=rs(cashBalance().balance);
   $("cashWallet").onclick=openCashWallet;
@@ -3630,6 +3635,10 @@ function renderHome(){
     return '<button class="pb" data-c="'+esc(c)+'"><span class="bar3" style="width:'+w+'%;background:'+CATS[c].c+'"><span class="ii">'+icon(c,16)+'</span><span class="nm">'+esc(catLabel(c))+'</span><span class="pc">'+Math.round(p*100)+'%</span></span><span class="amt2 num">'+rs(v)+'</span></button>'; }).join("");
   $("legend").querySelectorAll(".pb").forEach(b=>b.onclick=()=>{ if(b.dataset.c==="Other"){ const u=unsorted(); if(u.length) return openSort(u[0].id); } openCat(b.dataset.c); });
 
+}
+function overviewFxAccountHtml(b){
+  const editable=b.bank==="HNB"&&b.cur==="AUD",tag=editable?"button":"div";
+  return '<'+tag+' class="fx-account"'+(editable?' type="button" data-edit-aud aria-label="Edit HNB AUD bank balance"':'')+'><span class="fx-account-name">'+esc(b.bank)+(b.acct?' ••'+esc(b.acct):'')+' <small>'+esc(b.cur)+' account'+(editable?' · <span class="fx-edit-hint">Edit</span>':'')+'</small></span><span class="fx-account-money"><b class="num">'+esc(b.cur)+' '+fmt(b.balance,2)+'</b><small>≈ '+rs(b.lkr)+'</small></span></'+tag+'>';
 }
 function accKey(t){return t.bank+"|"+(t.bank==="HNB"?(t.cur==="LKR"||!t.cur?HNB_MAIN_ACCOUNT_LAST2:(t.acct||"")):(t.acct||""));}
 function displayAccountId(bank,acct,cur){return bank==="HNB"&&(!cur||cur==="LKR")?HNB_MAIN_ACCOUNT_LAST2:(acct||"");}
