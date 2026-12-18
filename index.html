@@ -2335,7 +2335,7 @@ body.in-fitness #fitnessView{display:flex;flex-direction:column;min-height:calc(
         <label class="fl2"><span>Project URL</span><input class="inp" id="sbUrl" placeholder="https://xxxx.supabase.co" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
         <label class="fl2"><span>API key (anon or publishable)</span><input class="inp" id="sbKey" placeholder="eyJ… or sb_publishable_…" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
         <button class="btn full" id="sbSave" style="margin-top:6px">Connect</button>
-        <div class="btns"><button class="btn soft" id="sbSync" style="flex:1">Sync now</button><button class="btn warn" id="sbOff">Disconnect</button></div>
+        <div class="btns"><button class="btn soft" id="sbSync" style="flex:1">Sync now</button><button class="btn warn" id="sbOff">Disconnect</button></div><button class="btn soft" id="sbRecover" style="width:100%;margin-top:8px">Recover cloud records</button><p class="note" id="pocketStorage"></p>
       </div></div>
     </div>
 
@@ -2472,7 +2472,7 @@ body.in-fitness #fitnessView{display:flex;flex-direction:column;min-height:calc(
 <script>
 (function(){
 "use strict";
-const APP_VERSION = "7.3.134";
+const APP_VERSION = "7.3.135";
 
 
 /* ===== auto-update: iPhone keeps old copies, so check a tiny version file every launch ===== */
@@ -2615,15 +2615,94 @@ const fromYmd = s => { const [y,m,d]=s.split("-").map(Number); return new Date(y
 
 /* =============== storage =============== */
 const KEY = "pocketledger.v2";
+// Lossless, bounded-block LZW for localStorage quota recovery. No data is removed.
+const POCKET_PACK="sappy-lzw-1", POCKET_BLOCK=16384;
+let pocketPackCache=new Map(), pocketPacked=false;
+function pocketCompress(text){
+  const bytes=new TextEncoder().encode(text), parts=[];
+  for(let start=0;start<bytes.length;start+=POCKET_BLOCK){
+    const end=Math.min(start+POCKET_BLOCK,bytes.length), dict=new Map(), codes=[];
+    let next=256,w=bytes[start];
+    for(let i=start+1;i<end;i++){
+      const b=bytes[i], key=w*256+b, found=dict.get(key);
+      if(found!==undefined)w=found;
+      else{codes.push(w+256);dict.set(key,next++);w=b;}
+    }
+    codes.push(w+256);
+    parts.push(String.fromCharCode(codes.length+256),String.fromCharCode(...codes));
+  }
+  return parts.join("");
+}
+function pocketDecompress(packed){
+  const chunks=[];let pos=0;
+  while(pos<packed.length){
+    const count=packed.charCodeAt(pos++)-256, end=pos+count;
+    if(count<1||count>POCKET_BLOCK||end>packed.length)throw Error("Invalid storage block");
+    const dict=Array.from({length:256},(_,i)=>String.fromCharCode(i)), out=[];
+    let w=dict[packed.charCodeAt(pos++)-256];
+    if(w===undefined)throw Error("Invalid storage code");
+    out.push(w);
+    while(pos<end){
+      const code=packed.charCodeAt(pos++)-256;
+      const entry=code===dict.length?w+w[0]:dict[code];
+      if(entry===undefined)throw Error("Invalid storage code");
+      out.push(entry);dict.push(w+entry[0]);w=entry;
+    }
+    const raw=out.join("");
+    if(raw.length>POCKET_BLOCK)throw Error("Invalid storage length");
+    chunks.push(Uint8Array.from(raw,c=>c.charCodeAt(0)));
+  }
+  const decoder=new TextDecoder("utf-8",{fatal:true});
+  return chunks.map(c=>decoder.decode(c,{stream:true})).join("")+decoder.decode();
+}
+function pocketPack(state){
+  const fields={}, fresh=new Map();
+  for(const [key,value] of Object.entries(state)){
+    const raw=JSON.stringify(value);if(raw===undefined)continue;
+    const prev=pocketPackCache.get(key);
+    const data=prev&&prev.raw===raw?prev.data:pocketCompress(raw);
+    fresh.set(key,{raw,data});fields[key]=data;
+  }
+  const packed=JSON.stringify({format:POCKET_PACK,theme:state.theme,fields});
+  pocketPackCache=fresh;return packed;
+}
+function pocketUnpack(value){
+  if(value.format!==POCKET_PACK)return value;
+  if(!value.fields||typeof value.fields!=="object")throw Error("Missing storage fields");
+  const entries=Object.entries(value.fields).map(([k,v])=>[k,JSON.parse(pocketDecompress(v))]);
+  return Object.fromEntries(entries);
+}
 let S = load(); S.fit=S.fit||{};
 function load(){
-  try{ const s=JSON.parse(localStorage.getItem(KEY)||"null"); if(s&&s.tx) return Object.assign(blank(), s); }catch(e){}
-  return blank();
+  let raw;
+  try{
+    raw=localStorage.getItem(KEY);
+    if(raw===null)return blank();
+    const stored=JSON.parse(raw);pocketPacked=stored.format===POCKET_PACK;
+    const data=pocketUnpack(stored);
+    if(!data||!data.tx||typeof data.tx!=="object")throw Error("Invalid stored records");
+    return Object.assign(blank(),data);
+  }catch(e){
+    console.error("Pocket storage could not be read",e);
+    alert("Sappy could not read its saved records. Your data has not been overwritten. Do not clear website data. Please contact support.");
+    throw e;
+  }
 }
 function blank(){ return {tracked:{}, topupRules:{}, notiRead:{}, name:"Sapthaka", tx:{}, fd:{}, sub:{}, skip:{}, cfg:{}, bankByAcct:{}, pv:0, rules:{}, rate:{AUD:200, USD:300, at:0}, sb:{url:"",key:""}, lastPull:"", dirty:{}, theme:"dark"}; }
 function persist(){
-  try{localStorage.setItem(KEY,JSON.stringify(S));return true;}
-  catch(e){console.warn("Could not save Pocket records",e);toast("Could not save. Storage may be full — back up your data.");return false;}
+  try{
+    // Keep existing plain JSON format until it approaches quota. If it fails,
+    // atomically replace the SAME key with a lossless packed copy.
+    const raw=JSON.stringify(S);
+    if(!pocketPacked){
+      try{localStorage.setItem(KEY,raw);return true;}
+      catch(e){if(e.name!=="QuotaExceededError"&&e.name!=="NS_ERROR_DOM_QUOTA_REACHED")throw e;}
+    }
+    const packed=pocketPack(S);
+    localStorage.setItem(KEY,packed.length<raw.length?packed:raw);
+    pocketPacked=packed.length<raw.length;
+    return true;
+  }catch(e){console.warn("Could not save Pocket records",e);toast("Not saved: app storage is full or unavailable. Keep your SMS and download a backup.");return false;}
 }
 const live = o => o && !o.del;
 
@@ -2976,14 +3055,15 @@ async function sbf(path, opt={}){
   const tx=await res.text(); return tx?JSON.parse(tx):null;
 }
 function queueSync(){ if(!sbOn()) return; clearTimeout(syncTimer); syncTimer=setTimeout(sync,1500); }
-async function sync(manual){
+async function sync(manual,recover=false){
   if(!sbOn()||syncing) return; syncing=true; setPill("busy");
   if(manual) busyStart("Syncing your records…");
-  let added=0, reviewed=0, inboxAck=null, step="reading the SMS inbox";
+  let added=0, reviewed=0, inboxAck=null, moreInbox=false, recovered=0, step="reading the SMS inbox";
   try{
     // 1. pull SMS inbox from the iPhone shortcut
     const inbox=await sbf("inbox?select=id,raw&order=id.asc&limit=500");
     if(inbox&&inbox.length){
+      moreInbox=inbox.length===500;
       for(const r of inbox){
         if(!r || typeof r.raw!=="string")throw new Error("Invalid SMS inbox item; left in inbox for retry");
         const result=ingest(r.raw);
@@ -2999,23 +3079,24 @@ async function sync(manual){
     // 2. pull changes from other devices
     step="downloading your records";
     let q="items?select=id,kind,data,updated_at&order=updated_at.asc&limit=5000";
-    if(S.lastPull){ const t=new Date(new Date(S.lastPull).getTime()-5000).toISOString(); q+="&updated_at=gt."+encodeURIComponent(t); }
+    if(S.lastPull&&!recover){ const t=new Date(new Date(S.lastPull).getTime()-5000).toISOString(); q+="&updated_at=gt."+encodeURIComponent(t); }
     let rows=[];
     for(let off=0; off<200000; off+=1000){ const part=await sbf(q.replace("limit=5000","limit=1000")+"&offset="+off)||[]; rows=rows.concat(part); if(part.length<1000) break; }
     let maxT=S.lastPull, changed=false;
     for(const r of rows){
       if(!r || !r.data || typeof r.data!=="object" || !r.data.id || !S[r.kind]) continue;
       const loc=S[r.kind][r.data.id];
-      if(!loc || (r.data.u||0)>(loc.u||0)){ S[r.kind][r.data.id]=r.data; changed=true; }
+      if(!loc || (r.data.u||0)>(loc.u||0)){ S[r.kind][r.data.id]=r.data; changed=true; if(!loc&&live(r.data)&&r.kind==="tx")recovered++; }
       if(!maxT||r.updated_at>maxT) maxT=r.updated_at;
     }
-    S.lastPull=maxT;
+    const previousPull=S.lastPull; S.lastPull=maxT;
     if(live(S.cfg.profile) && S.cfg.profile.name) S.name=S.cfg.profile.name;
     if(live(S.cfg.maps)) S.mapKey=S.cfg.maps.key||"";
     if(live(S.cfg.travel) && S.cfg.travel.home) S.travelHome=S.cfg.travel.home;
     if(live(S.cfg.accounts)){ S.tracked=Object.assign({},S.cfg.accounts.tracked||{}); S.topupRules=Object.assign({},S.cfg.accounts.topupRules||{}); }
     if(live(S.cfg.noti)){ S.notiRead=Object.assign({},S.notiRead||{},S.cfg.noti.read||{}); S.notiHistory=Object.assign({},S.notiHistory||{},S.cfg.noti.history||{}); }
     if(live(S.cfg.rules)){ Object.assign(S.rules,S.cfg.rules.map||{}); Object.assign(S.bankByAcct,S.cfg.rules.acct||{}); }
+    if(!persist()){S.lastPull=previousPull;throw Error("Could not retain downloaded records; retry after storage is available");}
     // 3. push local changes
     step="uploading your changes";
     const keys=Object.keys(S.dirty);
@@ -3024,18 +3105,20 @@ async function sync(manual){
       // send in batches of max 100 records or ~700 KB (photos make records bigger)
       let batch=[], size=0;
       const send=async()=>{ if(!batch.length) return; await sbf("items",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(batch)});
-        batch.forEach(r=>delete S.dirty[r.id]); persist(); batch=[]; size=0; };
+        batch.forEach(r=>{const [kind,id]=r.id.split(/:(.+)/);if(S[kind]&&S[kind][id]===r.data)delete S.dirty[r.id];}); if(!persist())throw Error("Could not save sync progress"); batch=[]; size=0; };
       for(const r of payload){ const n=JSON.stringify(r).length; if(batch.length && (batch.length>=100 || size+n>700000)) await send(); batch.push(r); size+=n; }
       await send();
-      keys.forEach(k=>delete S.dirty[k]);
+      // Only acknowledged and unchanged records were removed from the dirty queue.
     }
     if(inboxAck!=null){
       step="acknowledging saved SMS";
       await sbf("inbox?id=lte."+encodeURIComponent(inboxAck),{method:"DELETE"});
     }
-    S.sb.at=Date.now(); S.sb.err=""; persist(); setPill("ok");
-    if(added||reviewed) toast((added?"Added "+added+" from iPhone":"")+" "+(reviewed?"· "+reviewed+" need review":""));
+    S.sb.at=Date.now(); S.sb.err=""; if(!persist())throw Error("Could not store sync status"); setPill("ok");
+    if(recover) toast("Cloud checked · "+recovered+" recovered · "+added+" SMS added"+(reviewed?" · "+reviewed+" to review":""));
+    else if(added||reviewed) toast((added?"Added "+added+" from iPhone":"")+" "+(reviewed?"· "+reviewed+" need review":""));
     else if(manual) toast("Synced ✓");
+    if(moreInbox)setTimeout(()=>sync(),750);
     try{ if(changed||S.pv<PARSER_VERSION||Object.values(S.skip).some(live)){ reparseAll(); }else render(); }catch(e){ console.warn(e); }
   }catch(e){ console.warn(e); const m="Failed while "+step+": "+String(e.message||e); S.sb.err=m; persist(); setPill("err", m); if(manual) toast("Sync failed. Details in Settings."); }
   finally{ syncing=false; if(manual) busyEnd(); }
@@ -3154,6 +3237,7 @@ function checkHash(){
     else return;
   }catch(e){ toast("That SMS link couldn’t be read"); return; }
   const r=ingest(text);
+  if(r.r==="error"){lastHash="";toast("SMS not saved. Keep this message and retry after storage is available.");return;}
   if(r.r==="added") toast((r.p.type==="in"?"＋ ":"− ")+r.p.cur+" "+fmt(r.p.amount,2)+" · "+r.p.merchant);
   else toast(r.r==="dup"?"Already added":r.r==="review"?"SMS saved for review":"Not a transaction");
   history.replaceState(null,"",location.pathname+location.search);
@@ -3939,6 +4023,7 @@ function renderSavings(){
 function renderSettings(){
   showLatest();
   $("ver").textContent="v"+APP_VERSION;
+  try{const stored=localStorage.getItem(KEY)||"";$("pocketStorage").textContent="App data: "+(stored.length*2/1048576).toFixed(2)+" MB (approx.)"+(pocketPacked?" · losslessly compressed":"");}catch(e){$("pocketStorage").textContent="Storage unavailable";}
   $("sbUrl").value=S.sb.url; $("sbKey").value=S.sb.key;
   document.querySelectorAll("#theme button").forEach(b=>b.classList.toggle("on",b.dataset.t===S.theme));
   setPill(!sbOn()?"off":(S.sb.err?"err":"ok"), S.sb.err);
@@ -4296,6 +4381,7 @@ $("sbSave").onclick=()=>{ const u=cleanUrl($("sbUrl").value), k=$("sbKey").value
   persist(); renderSettings(); if(sheetOpen) closeSheet(); sync(true); };
 $("sbOpen").onclick=()=>{ openSheet('<h2>Cloud sync</h2><p class="note">From Supabase → Project Settings → Data API. The URL ends with .supabase.co</p><div id="sbSlot"></div>'); $("sbSlot").appendChild($("sbForm")); };
 $("sbSync").onclick=()=>sync(true);
+$("sbRecover").onclick=()=>{if(syncing){toast("Sync is already running");return;}sync(true,true);};
 async function showLatest(){ try{ const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"}); const v=(await r.json()).app; $("verLatest").textContent=v&&v!==APP_VERSION?" · latest on GitHub: v"+v:" · up to date"; }catch(e){ $("verLatest").textContent=""; } }
 $("updBtn").onclick=async()=>{ toast("Checking…"); const r=await checkUpdate("app",APP_VERSION,"version.json",true); if(r===false) toast("You have the latest version"); else if(r===null) toast("Couldn’t check. Are you online?"); };
 $("skipRetry").onclick=openSmsReviewList;
@@ -4408,16 +4494,18 @@ function openPaste(){
       // only when each line independently matches a bank transaction.
       return lines.length>1&&lines.every(x=>approvedBankAlert(cleanRaw(x)))?lines:[block.trim()];
     }).filter(Boolean);
-    let a=0,d=0,review=0,deleted=0,restored=0,skipped=0,existing=null;
+    let a=0,d=0,review=0,deleted=0,restored=0,skipped=0,existing=null,failed=[];
     parts.forEach(p=>{
       const result=ingest(p,true),r=result.r;
       if(r==="added"||r==="updated"||r==="restored"){a++;if(r==="restored")restored++;existing=result.p||existing;}
       else if(r==="dup"){d++;existing=result.existing||existing;}
       else if(r==="review")review++;
       else if(r==="deleted")deleted++;
+      else if(r==="error")failed.push(p);
       else skipped++;
     });
     if(a)linkOwnTransfers();
+    if(failed.length){$("paste").value=failed.join("\n\n");toast(failed.length+" SMS not saved. Kept here for retry.");return;}
     closeSheet();
     if(existing&&parts.length===1&&d){
       const when=new Date(existing.ts);
