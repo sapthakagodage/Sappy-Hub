@@ -2393,7 +2393,6 @@ body.in-fitness #fitnessView{display:flex;flex-direction:column;min-height:calc(
     </button>
 
 
-    <div class="card" id="pocketLoans"></div>
     <div class="sechead" id="whereHead"><span>Where it went</span><span class="r">Tap a bar</span></div>
     <div class="card" id="whereCard">
       <div class="donut-row">
@@ -2426,6 +2425,7 @@ body.in-fitness #fitnessView{display:flex;flex-direction:column;min-height:calc(
     </div>
     <div class="card" id="skipRow" hidden><div class="row" style="padding:0;border:0"><div><div class="k">Couldn’t read</div><div class="d" id="skipD"></div></div><button class="btn soft" id="skipRetry">Try again</button></div></div>
     <p class="note" style="margin:14px 6px">Import a missing bank SMS to add or review a transaction.</p>
+    <div class="card" id="pocketLoans"></div>
   </section>
 
   <section id="v-savings" hidden>
@@ -2478,7 +2478,7 @@ body.in-fitness #fitnessView{display:flex;flex-direction:column;min-height:calc(
 <script>
 (async function(){
 "use strict";
-const APP_VERSION = "7.3.140";
+const APP_VERSION = "7.3.141";
 
 
 /* ===== auto-update: iPhone keeps old copies, so check a tiny version file every launch ===== */
@@ -3417,9 +3417,9 @@ let view="home", month=new Date(); month.setDate(1); month.setHours(0,0,0,0);
 let focusCat=null, filter="All", accFilter="all";
 const TITLES={home:"Overview",activity:"Activity",savings:"Savings",sms:"Add & Import"};
 function renderSms(){
-  // Keep the manual SMS page focused on pasting messages.
-  // Pending messages are surfaced on the Pocket Overview alongside Payments to sort.
+  // Pending messages remain on Overview; manual imports and personal loans live here.
   $("skipRow").hidden=true;
+  renderPocketLoans();
 }
 const txList = () => Object.values(S.tx).filter(live).sort((a,b)=>b.ts-a.ts||(b.u||0)-(a.u||0));
 // Pocket summaries use calendar-month boundaries. Salary credits retain their real receipt dates.
@@ -3535,7 +3535,7 @@ function openPocketInsights(){
       '<div class="ins-ledger-headings ins-ledger-four"><span>Month</span><span>Income</span><span>Spent</span><span>Saved</span></div>'+
       '<div class="ins-ledger ins-ledger-four-rows">'+rows+'</div>'+
       '<div class="ins-fx-compact"><span>AUD → LKR</span><b>1 AUD ≈ '+money(fx)+'</b></div>'+
-      '<p class="ins-method-note">'+fxNote+'. Saved = income − expenses. Fixed deposits, transfers and loan principal are not included. Loan repayments are tracked separately on Overview. AUD and LKR salary count in the calendar month received, even when paid on the 23rd–25th. Older unrecorded savings do not affect these figures.</p></div>');
+      '<p class="ins-method-note">'+fxNote+'. Saved = income − expenses. Fixed deposits, transfers and loan principal are not included. Loan repayments are tracked separately in Add &amp; Import. AUD and LKR salary count in the calendar month received, even when paid on the 23rd–25th. Older unrecorded savings do not affect these figures.</p></div>');
     document.querySelectorAll(".ins-range button").forEach(b=>b.onclick=()=>{range=Number(b.dataset.range);draw();});
     // Open at the rightmost (current) month. Both 6M and 12M remain scrollable left.
     requestAnimationFrame(()=>requestAnimationFrame(()=>{
@@ -3780,7 +3780,6 @@ function renderHome(){
   $("balAccts").hidden=false;
   $("cashValue").textContent=rs(cashBalance().balance);
   $("cashWallet").onclick=openCashWallet;
-  renderPocketLoans();
 
   // donut + colourful bars
   $("whereCard").hidden=$("whereHead").hidden=!rows.length;
@@ -4490,7 +4489,8 @@ function loanActionHtml(t){
 function wireLoanAction(t){if($("loanAction"))$("loanAction").onclick=()=>t.type==="in"?openLoanSetup(t.id):openLoanRepayment(t.id);}
 function renderPocketLoans(){
  const box=$("pocketLoans"),loans=loanList(),active=loans.filter(t=>loanTotals(t).left>0),left=active.reduce((n,t)=>n+loanTotals(t).left,0);
- const monthPaid=txList().filter(t=>t.cat==="Loan repayment"&&inMonth(t)).reduce((n,t)=>n+Number(t.amount),0);
+ const now=new Date(),[start,end]=pocketBounds(now.getFullYear(),now.getMonth());
+ const monthPaid=txList().filter(t=>t.cat==="Loan repayment"&&t.ts>=start.getTime()&&t.ts<end.getTime()).reduce((n,t)=>n+Number(t.amount),0);
  box.innerHTML='<div class="shead"><h3>Money I owe</h3><button class="addbtn" id="loanAdd" aria-label="Track borrowed money">+</button></div>'+
  '<div class="sumtile"><span>Outstanding balance</span><b class="num">'+rs(left)+'</b></div>'+
  (monthPaid?'<div class="note" style="margin:8px 0">Repaid this month: '+rs(monthPaid)+'</div>':'')+
