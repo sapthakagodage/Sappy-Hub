@@ -2423,11 +2423,8 @@ body.in-fitness #fitnessView{display:flex;flex-direction:column;min-height:calc(
     <div class="card">
       <div class="row" style="padding:0;border:0"><div><div class="k">Add an SMS</div><div class="d">For a bank message that didn’t come through</div></div><button class="btn" id="pasteOpen">Add</button></div>
     </div>
-    <div class="card">
-      <div class="row" style="padding:0;border:0"><div><div class="k">HNB AUD bank balance</div><div class="d">Update your total AUD balance and conversion rate</div></div><button class="btn" id="audManualOpen">Add</button></div>
-    </div>
     <div class="card" id="skipRow" hidden><div class="row" style="padding:0;border:0"><div><div class="k">Couldn’t read</div><div class="d" id="skipD"></div></div><button class="btn soft" id="skipRetry">Try again</button></div></div>
-    <p class="note" style="margin:14px 6px">Import a missing bank SMS, or update your HNB AUD account’s total balance and exchange rate. Balance updates do not create salary transactions.</p>
+    <p class="note" style="margin:14px 6px">Import a missing bank SMS to add or review a transaction.</p>
   </section>
 
   <section id="v-savings" hidden>
@@ -2435,7 +2432,6 @@ body.in-fitness #fitnessView{display:flex;flex-direction:column;min-height:calc(
       <div class="shead"><h3>Bank accounts</h3><button class="addbtn" id="addAcc" aria-label="Add account"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
       <div class="sumtile"><span>Total in banks</span><b class="num" id="nwBank">Rs 0</b></div>
       <div id="nwAccts"></div>
-      <button class="btn soft full" id="nwAudEdit" style="margin-top:12px">Edit HNB AUD balance</button>
     </div>
     <div class="card">
       <div class="shead"><h3>Subscriptions</h3><button class="addbtn" id="subAdd" aria-label="Add subscription"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
@@ -2481,7 +2477,7 @@ body.in-fitness #fitnessView{display:flex;flex-direction:column;min-height:calc(
 <script>
 (function(){
 "use strict";
-const APP_VERSION = "7.3.138";
+const APP_VERSION = "7.3.139";
 
 
 /* ===== auto-update: iPhone keeps old copies, so check a tiny version file every launch ===== */
@@ -2716,10 +2712,30 @@ function persist(){
 }
 const live = o => o && !o.del;
 
+// Dated legacy-holding reconciliation. Preserve principal and transaction history;
+// do not apply to holdings created after this cutoff.
+const LEGACY_FD_CUTOFF=Date.parse("2026-12-18T08:08:45.751Z");
+const LEGACY_FD_DAY="2026-12-18";
+function isLegacyFd(f,tx=S.tx){
+  if(!live(f))return false;
+  if(typeof f.start==="string"&&f.start>LEGACY_FD_DAY)return false;
+  const linked=tx[f.id.slice(1)];
+  if(live(linked)&&Number.isFinite(Number(linked.ts))&&Number(linked.ts)>0)
+    return Number(linked.ts)<=LEGACY_FD_CUTOFF;
+  const modified=Number(f.u);
+  return (!Number.isFinite(modified)||modified<=LEGACY_FD_CUTOFF);
+}
+function reconcileLegacyFixedDeposits(){
+  const ids=Object.values(S.fd).filter(f=>isLegacyFd(f)).map(f=>f.id);
+  return closeFixedDeposits(ids,false);
+}
+
 function put(kind,obj){
   const key=kind+":"+obj.id,had=Object.prototype.hasOwnProperty.call(S[kind],obj.id);
   const old=S[kind][obj.id],wasDirty=Object.prototype.hasOwnProperty.call(S.dirty,key);
   obj.u=Date.now();
+  // A late import of an older deposit must not reopen its historical holding.
+  if(kind==="fd"&&isLegacyFd(obj))obj=Object.assign({},obj,{del:true,closedAt:Date.now()});
   S[kind][obj.id]=obj;S.dirty[key]=1;
   if(!persist()){
     if(had)S[kind][obj.id]=old;else delete S[kind][obj.id];
@@ -3106,7 +3122,7 @@ async function sync(manual,recover=false){
     if(live(S.cfg.accounts)){ S.tracked=Object.assign({},S.cfg.accounts.tracked||{}); S.topupRules=Object.assign({},S.cfg.accounts.topupRules||{}); }
     if(live(S.cfg.noti)){ S.notiRead=Object.assign({},S.notiRead||{},S.cfg.noti.read||{}); S.notiHistory=Object.assign({},S.notiHistory||{},S.cfg.noti.history||{}); }
     if(live(S.cfg.rules)){ Object.assign(S.rules,S.cfg.rules.map||{}); Object.assign(S.bankByAcct,S.cfg.rules.acct||{}); }
-    if(!persist()){S.lastPull=previousPull;throw Error("Could not retain downloaded records; retry after storage is available");}
+    if(!reconcileLegacyFixedDeposits()||!persist()){S.lastPull=previousPull;throw Error("Could not retain downloaded records; retry after storage is available");}
     // 3. push local changes
     step="uploading your changes";
     const keys=Object.keys(S.dirty);
@@ -3199,6 +3215,7 @@ function reparseAll(force){
   });
   // Reconcile historic uplift messages without treating them as income.
   Object.values(S.tx).filter(t=>live(t)&&t.fdUplift).forEach(reconcileFdUplift);
+  if(!reconcileLegacyFixedDeposits())return {fixed,rescued};
   S.pv=PARSER_VERSION; persist(); linkOwnTransfers(); render(); queueSync();
   if(force||rescued) toast(rescued?"Recovered "+rescued+" message"+(rescued>1?"s":""):"Messages re-read");
   return {fixed,rescued};
@@ -3615,9 +3632,9 @@ function renderHome(){
   $("hcBals").style.gridTemplateColumns=accs.length>1?"repeat(2,minmax(0,1fr))":"1fr";
   $("hcBals").hidden=!accs.length;
   $("hcBals").querySelectorAll("[data-key]").forEach(b=>b.onclick=()=>openSetBal(b.dataset.key));
-  $("balAccts").innerHTML=fx.map(overviewFxAccountHtml).join("");
+  $("balAccts").innerHTML=fx.map(overviewFxAccountHtml).join("")+(fx.some(b=>b.bank==="HNB"&&b.cur==="AUD")?"":'<button class="fx-account" type="button" data-edit-aud><span class="fx-account-name">HNB <small>AUD account</small></span><span class="fx-account-money"><b>Set balance</b></span></button>');
   $("balAccts").querySelectorAll("[data-edit-aud]").forEach(b=>b.onclick=openManualAudBalance);
-  $("balAccts").hidden=!fx.length;
+  $("balAccts").hidden=false;
   $("cashValue").textContent=rs(cashBalance().balance);
   $("cashWallet").onclick=openCashWallet;
 
@@ -4356,7 +4373,7 @@ function openAdd(cashOnly=false){
 }
 
 // Close holdings without deleting original records or their associated transactions.
-function closeFixedDeposits(ids){
+function closeFixedDeposits(ids,redraw=true){
   const targets=ids.map(id=>S.fd[id]).filter(live);
   if(!targets.length)return true;
   const beforeFd=S.fd,beforeDirty=S.dirty,now=Date.now();
@@ -4368,7 +4385,7 @@ function closeFixedDeposits(ids){
   if(!persist()){S.fd=beforeFd;S.dirty=beforeDirty;return false;}
   if(typeof dataVer!=="undefined")dataVer++;
   queueSync();
-  try{render();}catch(e){console.warn("Pocket redraw failed after saving",e);}
+  if(redraw)try{render();}catch(e){console.warn("Pocket redraw failed after saving",e);}
   return true;
 }
 function openCloseAllFd(){
@@ -4665,7 +4682,6 @@ $("subAdd").onclick=()=>openSub();
 $("addAcc").onclick=openAddAcc;
 $("fdAddPast").onclick=openNewFd;
 $("fdCloseAll").onclick=openCloseAllFd;
-$("nwAudEdit").onclick=openManualAudBalance;
 
 
 /* =============== notifications: live tasks + persistent read history =============== */
@@ -7295,7 +7311,6 @@ document.querySelectorAll("#travelTabs [data-tv]").forEach(b=>b.onclick=()=>trav
 $("trMe").onclick=()=>locateMe(true); $("seedBtn").onclick=seedPlaces;
 $("trExport").onclick=exportTravelMap;
 $("pasteOpen").onclick=openPaste;
-$("audManualOpen").onclick=openManualAudBalance;
 let setFrom="hub";
 function openSettings(){
   rememberScreen(); if(sheetOpen) closeSheet();
@@ -7545,7 +7560,7 @@ window.addEventListener("pageshow",e=>{
 if(!S.look3){ S.theme="dark"; S.look3=1; persist(); }
 if(S.name===undefined){ S.name="Sapthaka"; persist(); }
 S.trip=S.trip||{}; S.plan=S.plan||{};
-applyTheme(); render(); if(S.pv<PARSER_VERSION) reparseAll(); checkHash(); requestAnimationFrame(()=>hideSplash()); sync(); setInterval(()=>sync(),60000);
+applyTheme(); reconcileLegacyFixedDeposits(); render(); if(S.pv<PARSER_VERSION) reparseAll(); checkHash(); requestAnimationFrame(()=>hideSplash()); sync(); setInterval(()=>sync(),60000);
 // Never silently replace an HNB quote with a generic market quote.
 // Existing saved non-HNB estimates remain marked unverified until confirmed by the user.
 if(!S.rate.source){S.rate.source="unverified";persist();}
