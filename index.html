@@ -862,6 +862,9 @@ body.typing .tabs{display:none}
 .cash-add-name{clear:both;margin:12px 0 12px}
 .cash-add-name #aname{font-size:17px;font-weight:750;padding:14px 13px}
 .cash-add-name #aname:focus{border-color:var(--lime);outline:none}
+.pocket-date-field input[type="date"]{box-sizing:border-box;display:block;width:100%;min-width:0;min-height:48px;text-align:left;text-align-last:left;padding:12px 14px;-webkit-appearance:auto;appearance:auto}
+.pocket-date-field input[type="date"]::-webkit-date-and-time-value{text-align:left;min-height:1.4em;line-height:1.4em}
+.pocket-date-field input[type="date"]::-webkit-datetime-edit{display:inline-flex;align-items:center;padding:0}
 @media(max-width:350px){
   .cash-wallet{padding:14px 13px;grid-template-columns:40px minmax(0,1fr)}
   .cash-wallet .cw-icon{width:40px;height:40px}
@@ -2428,6 +2431,7 @@ body.in-fitness #fitnessView{display:flex;flex-direction:column;min-height:calc(
       <div class="shead"><h3>Bank accounts</h3><button class="addbtn" id="addAcc" aria-label="Add account"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
       <div class="sumtile"><span>Total in banks</span><b class="num" id="nwBank">Rs 0</b></div>
       <div id="nwAccts"></div>
+      <button class="btn soft full" id="nwAudEdit" style="margin-top:12px">Edit HNB AUD balance</button>
     </div>
     <div class="card">
       <div class="shead"><h3>Subscriptions</h3><button class="addbtn" id="subAdd" aria-label="Add subscription"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
@@ -2438,6 +2442,7 @@ body.in-fitness #fitnessView{display:flex;flex-direction:column;min-height:calc(
       <div class="shead"><h3>Fixed deposits <span class="cnt" id="fdCount"></span></h3><button class="addbtn" id="fdAddPast" aria-label="Add a past fixed deposit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
       <div class="sumtile"><span>Total in fixed deposits</span><b class="num" id="nwFd">Rs 0</b></div>
       <div id="fdList"></div>
+      <button class="btn soft full" id="fdCloseAll" style="margin-top:12px" hidden>Close all fixed deposits</button>
     </div>
   </section>
 
@@ -2472,7 +2477,7 @@ body.in-fitness #fitnessView{display:flex;flex-direction:column;min-height:calc(
 <script>
 (function(){
 "use strict";
-const APP_VERSION = "7.3.136";
+const APP_VERSION = "7.3.137";
 
 
 /* ===== auto-update: iPhone keeps old copies, so check a tiny version file every launch ===== */
@@ -4012,6 +4017,7 @@ function renderSavings(){
     + untrackedAccounts().map(a=>'<button class="bal accrow" data-key="'+esc(a.key)+'" style="padding:6px 0 6px 14px;border-top:0"><span class="note" style="margin:0">'+esc(a.bank)+(a.acct?' ••'+esc(a.acct):'')+'</span><span class="setbal">Set balance ›</span></button>').join("");
   $("nwAccts").querySelectorAll("button[data-key]").forEach(b=>b.onclick=()=>openSetBal(b.dataset.key));
   $("fdCount").textContent=fds.length?"· "+fds.length:"";
+  $("fdCloseAll").hidden=!fds.length;
   $("fdList").innerHTML = fds.length ? fds.map(f=>{ const v=fdValue(f);
     return '<button class="fd" data-id="'+esc(f.id)+'"><div class="top"><span>'+esc(f.bank)+(f.note&&f.note!=="From SMS"?' · '+esc(f.note):'')+'</span><span class="num">'+rs(v.p)+'</span></div>'+
       '<div class="sub"><span>'+(f.maturity?(+f.rate?f.rate+'% · ':'')+'matures '+new Date(v.end).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"}):'<b style="color:var(--lime)">Tap to add maturity date</b>')+'</span><span class="num">→ '+rs(v.maturity)+'</span></div>'+
@@ -4209,7 +4215,7 @@ function openTx(id,edit){
     '<div class="from"><span>'+(t.type==="in"?"Received in":"Paid from")+'</span><b>'+esc(accName)+'</b></div>'+
     (t.bank==="Cash"
       ?'<label class="field"><span>Amount (Rs) · edit</span><div class="cash-edit-row"><span class="cash-edit-prefix">LKR</span><input id="tamount" type="text" inputmode="decimal" autocomplete="off" class="num" value="'+esc(fmt(t.amount,Number(t.amount)%1?2:0))+'" aria-label="Cash transaction amount"></div></label>'+
-       '<div class="note">'+new Date(t.ts).toLocaleString("en-GB",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"})+'</div>'
+       (t.src==="manual"?'<label class="field pocket-date-field"><span>Transaction date</span><input id="tdate" type="date" max="'+ymd(Date.now())+'" value="'+esc(ymd(t.ts))+'" required></label>':'<div class="note">'+new Date(t.ts).toLocaleString("en-GB",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"})+'</div>')
       :'<div class="note num">'+(t.type==="in"?"+":"−")+esc(t.cur)+' '+fmt(t.amount,2)+(t.cur!=="LKR"?(t.fxReal?' = '+rs(lkrOf(t))+' (HNB rate '+t.fx+')':' ≈ '+rs(lkrOf(t))+' (market rate)'):'')+' · '+new Date(t.ts).toLocaleString("en-GB",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"})+'</div>')+
     
     (t.type==="in"&&t.cat==="Paid back"?'<div class="sharebar"><div><span>Paid back for</span><b>'+esc(linksOf(t).map(k=>S.tx[k].merchant).join(" + ")||"Not linked")+'</b><i>Link multiple people to the same expense</i></div><button class="btn soft" id="txLink">'+(linksOf(t).length?"Manage":"Link")+'</button></div>':'')+
@@ -4259,6 +4265,11 @@ function openTx(id,edit){
       n.cur="LKR";
       n.lkr=n.amount;
       n.fx=1;
+      if($("tdate")){
+        const date=$("tdate").value;
+        if(!date||date>ymd(Date.now()))return toast("Choose today or an earlier date");
+        if(date!==ymd(t.ts))n.ts=date===ymd(Date.now())?Date.now():fromYmd(date);
+      }
     }
     applyGymFields(n,cat);
     if(name!==t.merchant) n.nameSet=true;
@@ -4270,8 +4281,8 @@ function openTx(id,edit){
       saveAccounts(); }
     if(bank!==t.bank){ n.bank=bank; n.bankSet=true;
       if(t.acct){ S.bankByAcct[t.acct]=bank; saveRules(); Object.values(S.tx).filter(o=>live(o)&&o.id!==t.id&&o.acct===t.acct&&!o.bankSet&&o.bank!==bank).forEach(o=>put("tx",Object.assign({},o,{bank}))); } }
-    put("tx",n);
-    if(cat==="Fixed deposit" && t.type==="out" && !live(S.fd["f"+t.id])){
+    if(!put("tx",n))return;
+    if(cat==="Fixed deposit" && t.type==="out" && !S.fd["f"+t.id]){
       put("fd",{id:"f"+t.id, bank:n.bank, amount:t.amount, cur:t.cur, rate:0, start:ymd(t.ts), months:12, note:"From SMS"});
       toast("Added to Savings. Tap it there to set the rate."); closeSheet(); return;
     }
@@ -4306,9 +4317,9 @@ function openAdd(cashOnly=false){
       '<label class="field"><span>Amount</span><div class="amt"><select id="acur"><option>LKR</option><option>AUD</option><option>USD</option></select><input id="aamt" inputmode="decimal" placeholder="0.00" class="num" value="'+esc(amtV)+'"></div></label>'+
       (cashOnly?'<div class="fromhome"><span>Paid from</span><b>Cash wallet</b></div>':'<div class="field"><span>'+(type==="in"?"Received in":"Paid from")+'</span><div class="chips" id="accPick" style="flex-wrap:wrap">'+accs.map(a=>'<button type="button" class="chip'+(a.k===acc?' on':'')+'" data-k="'+esc(a.k)+'">'+esc(a.n)+'</button>').join("")+'</div></div>')+
       (cashOnly?'':'<label class="field"><span>'+(type==="in"?"From (who)":"Where")+'</span><input id="aname" value="'+esc(nameV)+'" placeholder="'+(type==="in"?"e.g. Kelum":"Shop or place")+'"></label>')+
+      '<label class="field pocket-date-field"><span>'+(cashOnly?'Date spent':'Transaction date')+'</span><input id="adate" type="date" max="'+ymd(Date.now())+'" value="'+esc(dateV)+'" required></label>'+
       catPicker(cats,cat)+
       (type==="out"?categorySplitWidget():"")+
-      '<label class="field"><span>'+(cashOnly?'Date spent':'Date')+'</span><input id="adate" type="date" max="'+ymd(Date.now())+'" value="'+esc(dateV)+'"></label>'+
       '<button class="btn full" id="asave">Add</button>');
     if($("tt"))$("tt").querySelectorAll("button").forEach(b=>b.onclick=()=>{ type=b.dataset.t; draw(); });
     if($("accPick"))$("accPick").querySelectorAll(".chip").forEach(b=>b.onclick=()=>{ acc=b.dataset.k; $("accPick").querySelectorAll(".chip").forEach(x=>x.classList.toggle("on",x===b)); });
@@ -4335,6 +4346,33 @@ function openAdd(cashOnly=false){
   draw();
 }
 
+// Close holdings without deleting original records or their associated transactions.
+function closeFixedDeposits(ids){
+  const targets=ids.map(id=>S.fd[id]).filter(live);
+  if(!targets.length)return true;
+  const beforeFd=S.fd,beforeDirty=S.dirty,now=Date.now();
+  S.fd=Object.assign({},beforeFd);S.dirty=Object.assign({},beforeDirty);
+  for(const f of targets){
+    S.fd[f.id]=Object.assign({},f,{del:true,closedAt:now,u:now});
+    S.dirty["fd:"+f.id]=1;
+  }
+  if(!persist()){S.fd=beforeFd;S.dirty=beforeDirty;return false;}
+  if(typeof dataVer!=="undefined")dataVer++;
+  queueSync();
+  try{render();}catch(e){console.warn("Pocket redraw failed after saving",e);}
+  return true;
+}
+function openCloseAllFd(){
+  const fds=Object.values(S.fd).filter(live);
+  if(!fds.length)return toast("No active fixed deposits");
+  openSheet('<h2>Close all fixed deposits?</h2><p class="note">Mark '+fds.length+' active deposit'+(fds.length===1?'':'s')+' as withdrawn or matured. This removes their balances from Savings while preserving historical records. It does not move money or create an income or expense.</p>'+
+    '<div class="sumtile"><span>Principal being closed</span><b class="num">'+rs(fds.reduce((total,f)=>total+fdValue(f).p,0))+'</b></div>'+
+    '<button class="btn full" id="fdConfirmClose" style="margin-top:14px">Confirm closure</button>');
+  $("fdConfirmClose").onclick=()=>{
+    if(!closeFixedDeposits(fds.map(f=>f.id)))return;
+    closeSheet();toast("Fixed deposits closed");
+  };
+}
 function openFd(id){
   const f=S.fd[id]; if(!f) return;
   openSheet('<h2>Fixed deposit</h2><div class="note num" style="margin-bottom:6px">'+esc(f.bank)+' · '+(f.cur==="LKR"?"Rs ":esc(f.cur)+" ")+fmt(f.amount)+' · started '+new Date(fromYmd(f.start)).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})+'</div>'+
@@ -4348,7 +4386,7 @@ function openFd(id){
     closeSheet(); toast("Saved"); render(); if(document.body.classList.contains("in-noti")) renderNoti();
   };
   if($("fcal")) $("fcal").onclick=()=>calFile({id:f.id, date:new Date(fdEnd(f)), title:esc2(f.bank)+" fixed deposit matures – "+rs(fdValue(f).maturity), alarm:esc2(f.bank)+" FD matures tomorrow", repeat:""});
-  $("fdel").onclick=()=>{ if(!confirm("Close this fixed deposit? (It matured or was withdrawn)")) return; remove("fd",f.id); closeSheet(); toast("Deposit closed"); };
+  $("fdel").onclick=()=>{ if(!confirm("Close this fixed deposit? (It matured or was withdrawn)")) return; if(!closeFixedDeposits([f.id]))return; closeSheet(); toast("Deposit closed"); };
 }
 
 /* =============== toast =============== */
@@ -4617,6 +4655,8 @@ function addToCalendar(x){
 $("subAdd").onclick=()=>openSub();
 $("addAcc").onclick=openAddAcc;
 $("fdAddPast").onclick=openNewFd;
+$("fdCloseAll").onclick=openCloseAllFd;
+$("nwAudEdit").onclick=openManualAudBalance;
 
 
 /* =============== notifications: live tasks + persistent read history =============== */
