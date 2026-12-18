@@ -2472,7 +2472,7 @@ body.in-fitness #fitnessView{display:flex;flex-direction:column;min-height:calc(
 <script>
 (function(){
 "use strict";
-const APP_VERSION = "7.3.135";
+const APP_VERSION = "7.3.136";
 
 
 /* ===== auto-update: iPhone keeps old copies, so check a tiny version file every launch ===== */
@@ -2567,7 +2567,8 @@ const CATS = {
   "Eating out":   {i:"food",  c:"#FFD36E", k:["kfc","mcdonald","pizza","domino","burger","subway","taco bell","java lounge","barista","coffee bean","caravan fresh","perera & sons","perera and sons","p&s","green cabin","ministry of crab","nihonbashi","upali","dinemore","crepe","kottu","raja bojun","pilawoos","bake house","the commons","sponge","fab ","cafe","café","coffee","restaurant","bakery","bakers","eatery","bistro","grill","kitchen","dine","buffet","food court","uber eats","pickme food","ubereats","sushi","noodle","biryani","bites","juice","tea house","hut"]},
   "Groceries":    {i:"cart",  c:"#B9EC84", k:["keells","cargills","food city","foodcity","arpico","glomark","laughs","spar","sathosa","healthy","supermarket","super market","grocery","groceries","mart","fresh","vegetable","fruit","meat","fish","dairy","milk"]},
   "Fuel":         {i:"fuel",  c:"#FFAA8A", k:["ceypetco","lanka ioc","lioc","ioc","sinopec","rm parks","shell","united petroleum","filling station","filling","fuel","petrol","diesel","service station","f/s","fuel station","shed"]},
-  "Transport":    {i:"car",   c:"#A9C8FF", k:["uber","pickme","kangaroo","parking","expressway","highway","railway","train","bus","toll","taxi","cab","rda","tuk","three wheel","vehicle","tyre","auto care","car wash","service centre"]},
+  "Transport":    {i:"car",   c:"#A9C8FF", k:["uber","pickme","kangaroo","parking","expressway","highway","railway","train","bus","toll","taxi","cab","rda","tuk","three wheel","service centre"]},
+  "Vehicle":      {i:"car",   c:"#D4B8FF", k:["vehicle","tyre","tire shop","auto care","autocare","car wash","carwash","car service","auto service","vehicle maintenance","car repair","auto repair","car detailing","car accessories","auto parts","spare parts","car insurance","motor insurance","car lease","car loan","revenue licence","revenue license","emission test","emissions test","wheel alignment","suzuki swift","suzuki service","swift rs","car battery"]},
   "Day out":      {i:"sun",   c:"#8FDDFF", k:["hotel","resort","villa","bungalow","spa","cinnamon","shangri","jetwing","hilton","marriott","taj","galle face","mount lavinia","amaya","heritance","aitken spence","earls regency","citrus","zoo","safari","water world","waterpark","adventure","booking.com","agoda","airbnb","airline","airways","srilankan","travel","tour","beach","park","garden","museum"]},
   "Fitness":      {i:"gym",   c:"#FF9BBE", k:["gym","fitness","power world","powerworld","crossfit","yoga","pilates","sports","swimming","pool","martial","badminton","tennis","cricket","futsal","decathlon","nike","adidas"]},
   "Fun":          {i:"film",  c:"#E7A9FF", k:["cinema","scope","pvr","majestic","liberty","ccc","movie","mytickets","ticketslk","concert","event","game","steam","playstation","xbox","nintendo","karaoke","bowling","club","pub","bar"]},
@@ -2586,7 +2587,7 @@ const CATS = {
   "Interest":     {i:"income",c:"#9EE6C6", k:[]},
   "Fixed deposit":{i:"bank",  c:"#7FD6FF", k:[]}
 };
-const PICK = ["Eating out","Groceries","Fuel","Transport","Day out","Fitness","Fun","Shopping","Personal care","Subscriptions","Bills","My Health","Parents’ Health","Education","Cash","Transfers"];
+const PICK = ["Eating out","Groceries","Fuel","Transport","Vehicle","Day out","Fitness","Fun","Shopping","Personal care","Subscriptions","Bills","My Health","Parents’ Health","Education","Cash","Transfers"];
 const SPEND = PICK.concat(["Other"]);
 const catLabel=c=>c==="Other"?"Not sorted yet":c==="Health"?"My Health":c;
 const pocketCat=t=>t.cat==="Health"?"My Health":t.cat; // Legacy Health stays in storage.
@@ -2596,7 +2597,7 @@ const NOT_SPENDING = new Set(["Transfers","Fixed deposit","Income","Interest","P
 const canSplitExpense = t => !!t && live(t) && t.type==="out" && !NOT_SPENDING.has(t.cat);
 const CAT_RE = {};
 for(const n in CATS){ const k=CATS[n].k; if(k.length) CAT_RE[n]=new RegExp("(^|[^a-z0-9])("+k.map(x=>x.trim().replace(/[.*+?^${}()|[\]\\\/&]/g,"\\$&")).join("|")+")","i"); }
-const MATCH_ORDER=["Subscriptions","Personal care","Fuel","Eating out","Groceries","Fitness","Day out","Fun","My Health","Education","Shopping","Bills","Transport","Cash","Transfers"];
+const MATCH_ORDER=["Subscriptions","Personal care","Fuel","Vehicle","Eating out","Groceries","Fitness","Day out","Fun","My Health","Education","Shopping","Bills","Transport","Cash","Transfers"];
 
 /* =============== helpers =============== */
 const $ = id => document.getElementById(id);
