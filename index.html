@@ -2440,7 +2440,7 @@ body.in-fitness #fitnessView{display:flex;flex-direction:column;min-height:calc(
       <div id="subList"></div>
     </div>
     <div class="card">
-      <div class="shead"><h3>Fixed deposits <span class="cnt" id="fdCount"></span></h3><button class="addbtn" id="fdAddPast" aria-label="Add a past fixed deposit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
+      <div class="shead"><h3>Fixed deposits <span class="cnt" id="fdCount"></span></h3><button class="addbtn" id="fdAddPast" aria-label="Add a fixed deposit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
       <div class="sumtile"><span>Total in fixed deposits</span><b class="num" id="nwFd">Rs 0</b></div>
       <div id="fdList"></div>
       <button class="btn soft full" id="fdCloseAll" style="margin-top:12px" hidden>Close all fixed deposits</button>
@@ -2478,7 +2478,7 @@ body.in-fitness #fitnessView{display:flex;flex-direction:column;min-height:calc(
 <script>
 (async function(){
 "use strict";
-const APP_VERSION = "7.3.142";
+const APP_VERSION = "7.3.143";
 
 
 /* ===== auto-update: iPhone keeps old copies, so check a tiny version file every launch ===== */
@@ -2860,7 +2860,7 @@ const LEGACY_FD_DAY="2026-12-18";
 function isLegacyFd(f,tx=S.tx){
   if(!live(f))return false;
   if(typeof f.start==="string"&&f.start>LEGACY_FD_DAY)return false;
-  const linked=tx[f.id.slice(1)];
+  const linked=tx[f.sourceTxId||f.id.slice(1)];
   if(live(linked)&&Number.isFinite(Number(linked.ts))&&Number(linked.ts)>0)
     return Number(linked.ts)<=LEGACY_FD_CUTOFF;
   const modified=Number(f.u);
@@ -2895,7 +2895,7 @@ function deletePayment(id){
   const t=S.tx[id];
   if(!t || !live(t)) return;
   remove("tx",id);
-  if(live(S.fd["f"+id])) remove("fd","f"+id);
+  const fd=fdForTransaction(id); if(live(fd)) closeFixedDeposits([fd.id],false);
   closeSheet();
   toast("Payment removed");
 }
@@ -2958,6 +2958,12 @@ function approvedBankAlert(s){
   return hnbCard || combankCard || ((bankTag||hotline)&&(movement||reason||structured)&&acct);
 }
 
+// The destination is the FD, not the savings account that was debited.
+function fdFundingRef(reason){
+  const m=String(reason||"").match(/\b(?:for\s+)?funding\s+(?:a\/?\s*c|account)(?:\s*no\.?)?\s*[:#]?\s*([0-9Xx*]{4,24})\b/i)
+    ||String(reason||"").match(/\b(?:fixed|term)\s*deposit\s*(?:a\/?c|account|no\.?)?\s*[:#]?\s*([0-9Xx*]{4,24})\b/i);
+  return m?m[1].slice(-4):"";
+}
 function parseSms(raw){
   const s = cleanRaw(raw);
   if(!s || looksOtp(s) || !approvedBankAlert(s)) return null;
@@ -3002,9 +3008,9 @@ function parseSms(raw){
     if(/\btran\b|own ?a\/?c/i.test(reason)) isTransfer=true;
     if(parts.length) merchant=parts[0];
     if(/^\s*sal\b|salary/i.test(reason)) merchant="Salary";
-    if(/funding/i.test(reason)){ isFd=true; isTransfer=false; }
+    if(fdFundingRef(reason)||/\b(?:fixed|term)\s*deposit\b|\bfor\s+funding\s+a\/?c\b/i.test(reason)){isFd=true;isTransfer=false;}
     if(fdUplift)isTransfer=false;
-    if(isFd){ const to=reason.match(/a\/?c\s*[:#]?\s*[\dXx*]*?(\d{2})\b/i); merchant="Fixed deposit"+(to?" ••"+to[1]:""); }
+    if(isFd){ const ref=fdFundingRef(reason); const to=reason.match(/a\/?c\s*[:#]?\s*[\dXx*]*?(\d{2})\b/i); merchant="Fixed deposit"+(ref?" ••"+ref.slice(-2):to?" ••"+to[1]:""); }
     else if(isTransfer && /\btran\b|own/i.test(reason)){
       const to=reason.match(/a\/?c\s*[:#]?\s*[\dXx*]*?(\d{2})\b/i); merchant="Transfer"+(to?" to ••"+to[1]:"");
     }
@@ -3102,7 +3108,7 @@ function parseSms(raw){
   const isPerson=type==="in"&&!isFd&&!ownCredit&&!clearlyBusiness&&
     (/\b(?:paid back|payback|reimburse(?:ment|d)?|repayment|split bill|shared expense)\b/i.test(s)||
       shortPayer||ceftPayback||personalName(reasonName||"")||personalName(locationName||"")||personalName(nm));
-  return {id:"s"+hashStr(s), src:"sms", raw:s, amount, cur, type, merchant, where, ts, bank, acct, balance, balanceCur:balance==null?null:(balanceCur||cur), balanceAt:balance==null?null:(bankAlertTimestamp(s)??ts), isFd, fdUplift, isTransfer, isPerson};
+  return {id:"s"+hashStr(s), src:"sms", raw:s, amount, cur, type, merchant, where, ts, bank, acct, balance, balanceCur:balance==null?null:(balanceCur||cur), balanceAt:balance==null?null:(bankAlertTimestamp(s)??ts), isFd, fdRef:isFd?fdFundingRef(where):"", fdUplift, isTransfer, isPerson};
 }
 function guessCat(t){
   if(t.isFd) return "Fixed deposit";
@@ -3134,6 +3140,32 @@ function lkrOf(t){
   return t.fxReal&&t.lkr!=null?t.lkr:t.amount*rateFor(t.cur||"LKR");
 }
 
+// One fixed-deposit holding per original debit, including retries and cloud recovery.
+// Closed records are tombstones; never silently resurrect them.
+function fdForTransaction(id){
+  return S.fd["f"+id]||Object.values(S.fd).find(f=>f.sourceTxId===id)||null;
+}
+function ensureFdHolding(t){
+  if(!live(t)||t.type!=="out"||t.cat!=="Fixed deposit"||!(Number(t.amount)>0))return true;
+  if(fdForTransaction(t.id))return true;
+  const cur=t.cur||"LKR",start=ymd(t.ts),ref=t.fdRef||fdFundingRef(t.where);
+  const record={id:"f"+t.id,sourceTxId:t.id,bank:t.bank,amount:Number(t.amount),cur,rate:0,start,months:12,note:"From SMS",ref};
+  // Avoid adding the same deposit twice when it was entered manually before the SMS.
+  // Do not match a historical debit to a present-day manual holding.
+  if(Number(t.ts)>LEGACY_FD_CUTOFF){
+    const matches=Object.values(S.fd).filter(f=>live(f)&&!f.sourceTxId&&f.note!=="From SMS"&&!S.tx[f.id.slice(1)]&&
+      String(f.bank||"").trim().toLowerCase()===String(t.bank||"").trim().toLowerCase()&&
+      (f.cur||"LKR")===cur&&f.start===start&&Math.abs(Number(f.amount)-Number(t.amount))<.005&&(!f.ref||!ref||f.ref===ref));
+    if(matches.length===1)return put("fd",Object.assign({},matches[0],{sourceTxId:t.id,ref:ref||matches[0].ref||""}));
+  }
+  return put("fd",record);
+}
+function reconcileFdHoldings(){
+  for(const t of Object.values(S.tx)){
+    if(!ensureFdHolding(t))return false;
+  }
+  return true;
+}
 /* returns "added" | "dup" | "skip" */
 function ingest(raw,allowRestore=false){
   const p=parseSms(raw);
@@ -3171,22 +3203,26 @@ function ingest(raw,allowRestore=false){
       p.cat=guessCat(p);p.lkr=p.amount*rateFor(p.cur);p.fx=rateFor(p.cur);
       const tk=topupFor(p);
       if(tk){p.topup=tk;p.cat="Transfers";const [tb,ta]=tk.split("|");p.merchant="Top-up to "+tb+(ta?" ••"+ta:"");p.nameSet=true;}
-      if(!put("tx",p))return {r:"error"};
+      if(!put("tx",p)||!ensureFdHolding(S.tx[p.id]))return {r:"error"};
       return {r:"restored",p,existing:p};
     }
     if(old.src==="sms-review"&&old.balance==null&&p.balance!=null){
       if(!put("tx",Object.assign({},old,{balance:p.balance,balanceCur:p.balanceCur,balanceAt:p.balanceAt,bank:p.bank,acct:p.acct||old.acct})))return {r:"error"};
+      if(!ensureFdHolding(S.tx[p.id]))return {r:"error"};
       return {r:"updated",p,existing:S.tx[p.id]};
     }
+    if(p.isFd&&p.type==="out"&&(!old.catSet||(old.src==="sms-review"&&old.cat==="Other"))&&old.cat!=="Fixed deposit"){
+      const fixed=Object.assign({},old,{cat:"Fixed deposit",isFd:true,isTransfer:false,fdRef:p.fdRef,where:p.where});delete fixed.topup;
+      if(!put("tx",fixed)||!ensureFdHolding(S.tx[p.id]))return {r:"error"};
+      return {r:"updated",p,existing:S.tx[p.id]};
+    }
+    if(!ensureFdHolding(old))return {r:"error"};
     return {r:"dup",p,existing:old};
   }
   p.cat=guessCat(p); p.lkr=p.amount*rateFor(p.cur); p.fx=rateFor(p.cur);
   const tk=topupFor(p); if(tk){ p.topup=tk; p.cat="Transfers"; const [tb,ta]=tk.split("|"); p.merchant="Top-up to "+tb+(ta?" ••"+ta:""); p.nameSet=true; }
   if(!put("tx",p))return {r:"error"};
-  if(p.isFd && p.type==="out" && !S.fd["f"+p.id]){
-    const target=(p.where||"").match(/(?:funding|to)\s+a\/?c\s*[:#]?\s*([0-9Xx*]{4,24})/i);
-    put("fd",{id:"f"+p.id, bank:p.bank, amount:p.amount, cur:p.cur, rate:0, start:ymd(p.ts), months:12, note:"From SMS",ref:target?target[1].slice(-4):""});
-  }
+  if(!ensureFdHolding(S.tx[p.id]))return {r:"error"};
   if(p.fdUplift && p.type==="in")reconcileFdUplift(p);
   return {r:"added",p};
 }
@@ -3202,7 +3238,7 @@ function reconcileFdUplift(t){
     // An uplift may include interest; only identify it by principal if unique.
     matches=candidates.filter(f=>Math.abs(f.amount-t.amount)<.01);
   }
-  if(matches.length===1)remove("fd",matches[0].id);
+  if(matches.length===1)closeFixedDeposits([matches[0].id],false);
 }
  
 /* =============== cloud sync (Supabase) =============== */
@@ -3279,7 +3315,7 @@ async function sync(manual,recover=false){
     if(live(S.cfg.accounts)){ S.tracked=Object.assign({},S.cfg.accounts.tracked||{}); S.topupRules=Object.assign({},S.cfg.accounts.topupRules||{}); }
     if(live(S.cfg.noti)){ S.notiRead=Object.assign({},S.notiRead||{},S.cfg.noti.read||{}); S.notiHistory=Object.assign({},S.notiHistory||{},S.cfg.noti.history||{}); }
     if(live(S.cfg.rules)){ Object.assign(S.rules,S.cfg.rules.map||{}); Object.assign(S.bankByAcct,S.cfg.rules.acct||{}); }
-    if(!reconcileLegacyFixedDeposits()||!persist()){S.lastPull=previousPull;throw Error("Could not retain downloaded records; retry after storage is available");}
+    if(!reconcileFdHoldings()||!reconcileLegacyFixedDeposits()||!persist()){S.lastPull=previousPull;throw Error("Could not retain downloaded records; retry after storage is available");}
     // 3. push local changes
     step="uploading your changes";
     const keys=Object.keys(S.dirty);
@@ -3327,11 +3363,11 @@ function reparseAll(force){
         // as user-classified. Repair both, without inventing a second expense.
         const n=Object.assign({},t,{
           amount:parsed.amount,cur:parsed.cur,type:parsed.type,ts:parsed.ts,
-          bank:parsed.bank,acct:parsed.acct||t.acct,
+          bank:parsed.bank,acct:parsed.acct||t.acct,isFd:parsed.isFd,fdRef:parsed.fdRef,fdUplift:parsed.fdUplift,isTransfer:parsed.isTransfer,
           balance:parsed.balance!=null?parsed.balance:t.balance,balanceCur:parsed.balanceCur??t.balanceCur,balanceAt:parsed.balanceAt??t.balanceAt,
           lkr:parsed.amount*rateFor(parsed.cur),fx:rateFor(parsed.cur)
         });
-        if(!t.catSet){
+        if(!t.catSet||(parsed.isFd&&t.cat==="Other")){
           n.isPerson=parsed.isPerson;
           n.cat=guessCat(n);
         }
@@ -3345,16 +3381,16 @@ function reparseAll(force){
     // An improved parser must NEVER erase an existing financial transaction.
     // Older records remain untouched until the user explicitly deletes them.
     if(!p)return;
-    const n=Object.assign({},t,{amount:p.amount,cur:p.cur,type:p.type,ts:p.ts,acct:p.acct,balance:p.balance,balanceCur:p.balanceCur,balanceAt:p.balanceAt,isFd:p.isFd,fdUplift:p.fdUplift,isTransfer:p.isTransfer,isPerson:p.isPerson,where:p.where});
+    const n=Object.assign({},t,{amount:p.amount,cur:p.cur,type:p.type,ts:p.ts,acct:p.acct,balance:p.balance,balanceCur:p.balanceCur,balanceAt:p.balanceAt,isFd:p.isFd,fdRef:p.fdRef,fdUplift:p.fdUplift,isTransfer:p.isTransfer,isPerson:p.isPerson,where:p.where});
     if(!t.nameSet) n.merchant=p.merchant;
     if(!t.bankSet) n.bank=p.bank;
     if(!t.catSet){
       const suggested=guessCat(n);
       n.cat=t.cat==="Income"&&suggested==="Other"?"Income":suggested;
     }
+    if(n.cat==="Fixed deposit"&&!n.catSet)delete n.topup;
     if(!n.fxReal)n.lkr=n.amount*rateFor(n.cur);
     if(JSON.stringify(n)!==JSON.stringify(t)){ n.u=Date.now(); S.tx[t.id]=n; S.dirty["tx:"+t.id]=1; fixed++; }
-    if(n.cat==="Fixed deposit" && n.type==="out" && !S.fd["f"+t.id]){ S.fd["f"+t.id]={id:"f"+t.id, bank:n.bank, amount:n.amount, cur:n.cur, rate:0, start:ymd(n.ts), months:12, note:"From SMS", u:Date.now()}; S.dirty["fd:f"+t.id]=1; }
   });
   Object.values(S.skip).forEach(k=>{
     if(!live(k)) return;
@@ -3370,6 +3406,7 @@ function reparseAll(force){
     // A prior deliberate delete stays deleted; never restore an expense silently.
     S.skip[k.id]={id:k.id,del:true,u:Date.now()}; S.dirty["skip:"+k.id]=1;
   });
+  if(!reconcileFdHoldings())return {fixed,rescued};
   // Reconcile historic uplift messages without treating them as income.
   Object.values(S.tx).filter(t=>live(t)&&t.fdUplift).forEach(reconcileFdUplift);
   if(!reconcileLegacyFixedDeposits())return {fixed,rescued};
@@ -3922,7 +3959,8 @@ function balances(){
     const declared= t.raw?smsBalanceInfo(t.raw)?.cur:null;
     const balanceCurrency=declared||t.balanceCur||t.cur||"LKR";
     if(t.bank==="HNB"&&(balanceCurrency==="AUD"||balanceCurrency!==(t.cur||"LKR")))return;
-    if(t.balance==null||(t.acct&&fdA.has(t.acct)))return;
+    const fundingDebit=t.bank==="HNB"&&t.type==="out"&&(t.isFd||t.cat==="Fixed deposit");
+    if(t.balance==null||(t.acct&&fdA.has(t.acct)&&!fundingDebit&&!(t.bank==="HNB"&&(t.cur||"LKR")==="LKR"&&t.acct===HNB_MAIN_ACCOUNT_LAST2)))return;
     const currency=t.cur||"LKR",acct=displayAccountId(t.bank,t.acct,currency);
     const key=t.bank+"|"+acct+"|"+currency;
     // One HNB LKR snapshot, chosen by transaction timestamp, no matter
@@ -4008,7 +4046,7 @@ function openAddAcc(){
   };
 }
 function openNewFd(){
-  openSheet('<h2>Add a past fixed deposit</h2><p class="note">For FDs made before the app. New ones are still added automatically from SMS.</p>'+
+  openSheet('<h2>Add fixed deposit</h2><p class="note">New deposits are added automatically from bank SMS. Use this only if the deposit is missing.</p>'+
     '<label class="fl2"><span>Bank</span><input class="inp" id="nfBank" value="HNB"></label>'+
     '<label class="fl2"><span>Amount (Rs)</span><input class="inp num" id="nfAmt" inputmode="decimal" placeholder="500,000"></label>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="fl2"><span>Started on</span><input class="inp" id="nfStart" type="date"></label>'+
@@ -4020,13 +4058,16 @@ function openNewFd(){
     const amount=parseFloat(String($("nfAmt").value).replace(/,/g,""));
     if(!(amount>0)) return toast("Enter the amount"); if(!$("nfMat").value) return toast("Add the maturity date");
     const start=$("nfStart").value||ymd(Date.now());
-    put("fd",{id:"f"+uid(), bank:$("nfBank").value.trim()||"Bank", amount, cur:"LKR", rate:parseFloat($("nfRate").value)||0, start, maturity:$("nfMat").value, months:12, note:$("nfNote").value.trim()||"Added by hand"});
+    const bank=$("nfBank").value.trim()||"Bank",rate=parseFloat($("nfRate").value)||0,maturity=$("nfMat").value,note=$("nfNote").value.trim();
+    const same=Object.values(S.fd).filter(f=>live(f)&&String(f.bank||"").trim().toLowerCase()===bank.toLowerCase()&&(f.cur||"LKR")==="LKR"&&f.start===start&&Math.abs(Number(f.amount)-amount)<.005);
+    if(same.length===1){if(!confirm("A matching deposit already exists. Update its maturity date and interest instead of adding another?"))return;if(!put("fd",Object.assign({},same[0],{rate,maturity,note:note||same[0].note})))return;closeSheet();toast("Fixed deposit updated");return;}
+    if(!put("fd",{id:"f"+uid(),bank,amount,cur:"LKR",rate,start,maturity,months:12,note:note||"Added by hand"}))return;
     closeSheet(); toast("Fixed deposit added"); render();
   };
 }
 /* is this HNB debit a top-up to a tracked side account? */
 function topupFor(t){
-  if(t.type!=="out" || t.balance==null) return "";
+  if(t.type!=="out" || t.balance==null || t.isFd || t.cat==="Fixed deposit") return "";
   const keys=Object.keys(S.tracked||{}).filter(k=>k!=="Cash|"&&!S.tracked[k].del); if(!keys.length) return "";
   const r=(S.topupRules||{})[t.merchant.toLowerCase()]; if(r && keys.includes(r)) return r;
   const raw=(t.raw||"")+" "+(t.where||"");
@@ -4506,9 +4547,9 @@ function openTx(id,edit){
     if(bank!==t.bank){ n.bank=bank; n.bankSet=true;
       if(t.acct){ S.bankByAcct[t.acct]=bank; saveRules(); Object.values(S.tx).filter(o=>live(o)&&o.id!==t.id&&o.acct===t.acct&&!o.bankSet&&o.bank!==bank).forEach(o=>put("tx",Object.assign({},o,{bank}))); } }
     if(!put("tx",n))return;
-    if(cat==="Fixed deposit" && t.type==="out" && !S.fd["f"+t.id]){
-      put("fd",{id:"f"+t.id, bank:n.bank, amount:t.amount, cur:t.cur, rate:0, start:ymd(t.ts), months:12, note:"From SMS"});
-      toast("Added to Savings. Tap it there to set the rate."); closeSheet(); return;
+    if(n.cat==="Fixed deposit" && n.type==="out"){
+      if(!ensureFdHolding(S.tx[t.id]))return;
+      toast(live(fdForTransaction(t.id))?"Added to Savings. Tap it there to set the rate.":"Historical deposit retained as closed");closeSheet();return;
     }
     if($("rem")&&$("rem").checked){ const k=name.toLowerCase(); S.rules[k]=cat; saveRules();
       Object.values(S.tx).filter(o=>live(o)&&o.id!==t.id&&!isLoanTransaction(o)&&o.merchant.toLowerCase()===k&&pocketCat(o)!==cat).forEach(o=>put("tx",Object.assign({},o,{cat,catSet:true}))); }
@@ -7885,7 +7926,7 @@ window.addEventListener("pageshow",e=>{
 if(!S.look3){ S.theme="dark"; S.look3=1; persist(); }
 if(S.name===undefined){ S.name="Sapthaka"; persist(); }
 S.trip=S.trip||{}; S.plan=S.plan||{};
-applyTheme(); reconcileLegacyFixedDeposits(); render(); if(S.pv<PARSER_VERSION) reparseAll(); checkHash(); requestAnimationFrame(()=>hideSplash()); sync(); setInterval(()=>sync(),60000);
+applyTheme(); reconcileFdHoldings(); reconcileLegacyFixedDeposits(); render(); if(S.pv<PARSER_VERSION) reparseAll(); checkHash(); requestAnimationFrame(()=>hideSplash()); sync(); setInterval(()=>sync(),60000);
 // Never silently replace an HNB quote with a generic market quote.
 // Existing saved non-HNB estimates remain marked unverified until confirmed by the user.
 if(!S.rate.source){S.rate.source="unverified";persist();}
