@@ -2478,7 +2478,7 @@ body.in-fitness #fitnessView{display:flex;flex-direction:column;min-height:calc(
 <script>
 (async function(){
 "use strict";
-const APP_VERSION = "7.3.141";
+const APP_VERSION = "7.3.142";
 
 
 /* ===== auto-update: iPhone keeps old copies, so check a tiny version file every launch ===== */
@@ -2915,9 +2915,24 @@ const BILLERS=[[/\bceb\b|\bedl\b|electricity/i,"CEB Electricity"],[/leco/i,"LECO
 
 // Only import genuine HNB and Commercial Bank transaction alerts.
 // A price or promotional message must never count as spending.
-function smsReportedBalance(s){
-  const m=/(?:\b(?:avl|avail(?:able)?|closing|remaining)\s*(?:a\/?c\s*)?bal(?:ance)?\.?|\bbal(?:ance)?\s*[:=])\s*[:=\-]?\s*(?:LKR|RS\.?|SLR|AUD|USD)?\s*([\d,]+(?:\.\d{1,2})?)/i.exec(s);
-  return m?Number(m[1].replace(/,/g,"")):null;
+function smsBalanceInfo(s){
+  const m=/(?:\b(?:avl|avail(?:able)?|closing|remaining)\s*(?:a\/?c\s*)?bal(?:ance)?\.?|\bbal(?:ance)?\s*[:=])\s*[:=\-]?\s*(LKR|RS\.?|SLR|AUD|USD)?\s*([\d,]+(?:\.\d{1,2})?)/i.exec(String(s||""));
+  if(!m)return null;
+  const token=(m[1]||"").toUpperCase().replace(/\./g,"");
+  const amount=Number(m[2].replace(/,/g,""));
+  return Number.isFinite(amount)?{amount,cur:token==="RS"||token==="SLR"?"LKR":token||null}:null;
+}
+function smsReportedBalance(s){return smsBalanceInfo(s)?.amount??null;}
+// Read the alert's actual time, not the time an old SMS was imported.
+function bankAlertTimestamp(raw){
+  const m=String(raw||"").match(/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})(?:[\s,T]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm)?)?/i);
+  if(!m)return null;
+  let day=Number(m[1]),month=Number(m[2]),year=Number(m[3]);if(year<100)year+=2000;
+  if(month>12&&day<=12){const swap=day;day=month;month=swap;}
+  let hour=m[4]!=null?Number(m[4]):12,minute=Number(m[5]||0),second=Number(m[6]||0);
+  if(m[7]){hour=hour%12+(/^pm$/i.test(m[7])?12:0);}
+  const d=new Date(year,month-1,day,hour,minute,second);
+  return d.getFullYear()===year&&d.getMonth()===month-1&&d.getDate()===day&&hour>=0&&hour<24&&minute<60&&second<60?d.getTime():null;
 }
 function approvedBankAlert(s){
   if(/\b(?:offer|offers|promotion|promotional|discount|special price|starting from|starting at|order now|limited time|dine-in|dine in|menu|save up to|flat off)\b/i.test(s)) return false;
@@ -2949,13 +2964,14 @@ function parseSms(raw){
 
   // amounts: first non-balance figure is the amount
   const re = /(LKR|KR|Rs\.?|SLR|AUD|A\$|USD|US\$)\s*([\d,]+(?:\.\d{1,2})?)|([\d,]+\.\d{2})\s*(LKR|AUD|USD)/gi;
-  let m, amount=null, cur="LKR", balance=smsReportedBalance(s);
+  const balanceInfo=smsBalanceInfo(s);
+  let m, amount=null, cur="LKR", balance=balanceInfo?.amount??null, balanceCur=balanceInfo?.cur??null;
   while((m=re.exec(s))){
     let c=(m[1]||m[4]||"LKR").toUpperCase().replace(/\.|\$/g,"");
     c = c==="RS"||c==="SLR"||c==="KR"?"LKR": c==="A"?"AUD": c==="US"?"USD": c;
     const val=parseFloat(String(m[2]||m[3]).replace(/,/g,""));
     const before=s.slice(Math.max(0,m.index-32),m.index).toLowerCase();
-    if(/(?:avl|available|balance|bal)\s*[:=\-.]?\s*$/.test(before)){if(balance===null)balance=val;continue;}
+    if(/(?:avl|available|balance|bal)\s*[:=\-.]?\s*$/.test(before)){if(balance===null){balance=val;balanceCur=c;}continue;}
     if(amount===null){ amount=val; cur=c; }
   }
   if(amount===null || !(amount>0)) return null;
@@ -3064,7 +3080,7 @@ function parseSms(raw){
   // HNB's masked-account formats can expose different digit fragments.
   // Normalise ordinary HNB LKR transactions to the confirmed account.
   // Fixed-deposit account references remain separate.
-  if(bank==="HNB"&&cur==="LKR"&&!isFd)acct=HNB_MAIN_ACCOUNT_LAST2;
+  if(bank==="HNB"&&cur==="LKR"&&balanceCur!=="AUD"&&!isFd)acct=HNB_MAIN_ACCOUNT_LAST2;
 
   const COMPANY=/\b(pty|ltd|lt|pvt|plc|limited|inc|llc|technolog|solutions|services|holdings|company|corp|bank|group|enterprises|trading|international|lanka|institute|university|insurance|assurance|finance|leasing|gov|ministry|dept|salary|sal|refund|reversal|interest|dividend|cashback)\b/i;
   const nm=merchant.trim(), wc=nm.split(/\s+/).length;
@@ -3086,7 +3102,7 @@ function parseSms(raw){
   const isPerson=type==="in"&&!isFd&&!ownCredit&&!clearlyBusiness&&
     (/\b(?:paid back|payback|reimburse(?:ment|d)?|repayment|split bill|shared expense)\b/i.test(s)||
       shortPayer||ceftPayback||personalName(reasonName||"")||personalName(locationName||"")||personalName(nm));
-  return {id:"s"+hashStr(s), src:"sms", raw:s, amount, cur, type, merchant, where, ts, bank, acct, balance, isFd, fdUplift, isTransfer, isPerson};
+  return {id:"s"+hashStr(s), src:"sms", raw:s, amount, cur, type, merchant, where, ts, bank, acct, balance, balanceCur:balance==null?null:(balanceCur||cur), balanceAt:balance==null?null:(bankAlertTimestamp(s)??ts), isFd, fdUplift, isTransfer, isPerson};
 }
 function guessCat(t){
   if(t.isFd) return "Fixed deposit";
@@ -3143,7 +3159,7 @@ function ingest(raw,allowRestore=false){
       const old=matches[0],merged=Object.assign({},old,{
         smsMatchedId:p.id,manualMissingSms:false,raw:p.raw||old.raw,acct:p.acct||old.acct
       });
-      if(p.balance!=null)merged.balance=p.balance;
+      if(p.balance!=null){merged.balance=p.balance;merged.balanceCur=p.balanceCur;merged.balanceAt=p.balanceAt;}
       if(!put("tx",merged))return {r:"error"};
       return {r:"updated",p,existing:merged};
     }
@@ -3159,7 +3175,7 @@ function ingest(raw,allowRestore=false){
       return {r:"restored",p,existing:p};
     }
     if(old.src==="sms-review"&&old.balance==null&&p.balance!=null){
-      if(!put("tx",Object.assign({},old,{balance:p.balance,bank:p.bank,acct:p.acct||old.acct})))return {r:"error"};
+      if(!put("tx",Object.assign({},old,{balance:p.balance,balanceCur:p.balanceCur,balanceAt:p.balanceAt,bank:p.bank,acct:p.acct||old.acct})))return {r:"error"};
       return {r:"updated",p,existing:S.tx[p.id]};
     }
     return {r:"dup",p,existing:old};
@@ -3312,7 +3328,7 @@ function reparseAll(force){
         const n=Object.assign({},t,{
           amount:parsed.amount,cur:parsed.cur,type:parsed.type,ts:parsed.ts,
           bank:parsed.bank,acct:parsed.acct||t.acct,
-          balance:parsed.balance!=null?parsed.balance:t.balance,
+          balance:parsed.balance!=null?parsed.balance:t.balance,balanceCur:parsed.balanceCur??t.balanceCur,balanceAt:parsed.balanceAt??t.balanceAt,
           lkr:parsed.amount*rateFor(parsed.cur),fx:rateFor(parsed.cur)
         });
         if(!t.catSet){
@@ -3329,14 +3345,14 @@ function reparseAll(force){
     // An improved parser must NEVER erase an existing financial transaction.
     // Older records remain untouched until the user explicitly deletes them.
     if(!p)return;
-    const n=Object.assign({},t,{amount:p.amount,cur:p.cur,type:p.type,ts:p.ts,acct:p.acct,balance:p.balance,isFd:p.isFd,fdUplift:p.fdUplift,isTransfer:p.isTransfer,isPerson:p.isPerson,where:p.where});
+    const n=Object.assign({},t,{amount:p.amount,cur:p.cur,type:p.type,ts:p.ts,acct:p.acct,balance:p.balance,balanceCur:p.balanceCur,balanceAt:p.balanceAt,isFd:p.isFd,fdUplift:p.fdUplift,isTransfer:p.isTransfer,isPerson:p.isPerson,where:p.where});
     if(!t.nameSet) n.merchant=p.merchant;
     if(!t.bankSet) n.bank=p.bank;
     if(!t.catSet){
       const suggested=guessCat(n);
       n.cat=t.cat==="Income"&&suggested==="Other"?"Income":suggested;
     }
-    n.lkr=n.amount*rateFor(n.cur);
+    if(!n.fxReal)n.lkr=n.amount*rateFor(n.cur);
     if(JSON.stringify(n)!==JSON.stringify(t)){ n.u=Date.now(); S.tx[t.id]=n; S.dirty["tx:"+t.id]=1; fixed++; }
     if(n.cat==="Fixed deposit" && n.type==="out" && !S.fd["f"+t.id]){ S.fd["f"+t.id]={id:"f"+t.id, bank:n.bank, amount:n.amount, cur:n.cur, rate:0, start:ymd(n.ts), months:12, note:"From SMS", u:Date.now()}; S.dirty["fd:f"+t.id]=1; }
   });
@@ -3807,19 +3823,20 @@ function displayAccountId(bank,acct,cur){return bank==="HNB"&&(!cur||cur==="LKR"
 const isCashWithdrawal=t=>live(t)&&t.type==="out"&&t.cat==="Cash"&&t.bank!=="Cash";
 const isCashPayment=t=>live(t)&&t.bank==="Cash"&&t.type==="out"&&t.cat!=="Cash";
 function cashBalance(){
-  // The Cash Wallet has no manual opening-balance control. Rebuild it only from
-  // live withdrawals and cash transactions. A legacy "Cash|" snapshot must not
-  // freeze the balance or keep deleted purchases deducted.
-  let received=0,spent=0;
+  const saved=live(S.cfg.cashWalletBalance)?S.cfg.cashWalletBalance:null;
+  const valid=saved&&Number.isFinite(Number(saved.balance))&&Number.isFinite(Number(saved.at))&&Number(saved.at)>0;
+  const baseline=valid?Number(saved.balance):0,at=valid?Number(saved.at):0;
+  let received=0,spent=0,totalReceived=0,totalSpent=0;
   Object.values(S.tx).forEach(t=>{
     if(!live(t))return;
-    if(isCashWithdrawal(t))received+=lkrOf(t);
-    else if(t.bank==="Cash"&&t.cat!=="Cash"){
-      if(t.type==="in")received+=lkrOf(t);
-      else if(t.type==="out")spent+=lkrOf(t);
-    }
+    const amount=lkrOf(t);
+    if(!Number.isFinite(amount))return;
+    const incoming=isCashWithdrawal(t)||(t.bank==="Cash"&&t.cat!=="Cash"&&t.type==="in");
+    const outgoing=t.bank==="Cash"&&t.cat!=="Cash"&&t.type==="out";
+    if(incoming){totalReceived+=amount;if(!valid||t.ts>at)received+=amount;}
+    else if(outgoing){totalSpent+=amount;if(!valid||t.ts>at)spent+=amount;}
   });
-  return {balance:received-spent,received,spent};
+  return {balance:Math.round((baseline+received-spent)*100)/100,received:totalReceived,spent:totalSpent,manual:!!valid,at};
 }
 function cashMovementHtml(t){
   const withdrawal=isCashWithdrawal(t),credit=withdrawal||t.type==="in";
@@ -3844,12 +3861,26 @@ function openCashWallet(){
   openSheet('<h2>Cash wallet</h2>'+
     '<div class="cash-sheet-hero"><div class="csh-top"><span class="csh-icon">↗</span><span>AVAILABLE CASH</span></div>'+
     '<div class="csh-amount num">'+rs(c.balance)+'</div>'+
-    '<div class="csh-meta">Withdrawals fund your wallet. Only cash purchases count as spending.</div></div>'+
-    '<div class="btns"><button class="btn full" id="cashAdd">+ Cash expense</button></div>'+
+    '<div class="csh-meta">'+(c.manual?'Balance counted '+esc(new Date(c.at).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}))+'. Later withdrawals and cash payments update it automatically.':'Withdrawals fund your wallet. Only cash purchases count as spending.')+'</div></div>'+
+    '<div class="btns"><button class="btn" style="flex:1" id="cashAdd">+ Cash expense</button><button class="btn soft" style="flex:1" id="cashEditBalance">Edit balance</button></div>'+
     '<div class="sechead" style="margin-top:22px"><span>Cash activity</span><span class="r">Latest first</span></div>'+
     '<div id="cashMoves">'+(timeline||'<div class="list"><div class="empty">No cash movements recorded yet.</div></div>')+'</div>');
   $("cashAdd").onclick=()=>openAdd(true);
+  $("cashEditBalance").onclick=openCashBalanceEditor;
   $("cashMoves").querySelectorAll(".tx").forEach(b=>b.onclick=()=>openTx(b.dataset.id));
+}
+
+function openCashBalanceEditor(){
+  const current=cashBalance();
+  openSheet('<h2>Edit cash balance</h2><p class="note">Enter the cash you actually have right now. ATM withdrawals and cash transactions dated after this adjustment will still update it automatically. Past transactions remain unchanged.</p>'+
+    '<label class="field"><span>Current cash (LKR)</span><input id="cashNewBalance" class="inp num" inputmode="decimal" value="'+esc(fmt(current.balance,2))+'" placeholder="0.00"></label>'+
+    '<button class="btn full" id="cashBalanceSave">Save balance</button>');
+  $("cashBalanceSave").onclick=()=>{
+    const raw=String($("cashNewBalance").value).replace(/,/g,"").trim(),amount=Number(raw);
+    if(!raw||!Number.isFinite(amount)||amount<0||amount>1e9)return toast("Enter a valid cash balance");
+    if(!put("cfg",{id:"cashWalletBalance",balance:Math.round(amount*100)/100,at:Date.now()}))return;
+    openCashWallet();toast("Cash balance updated");
+  };
 }
 
 function trackedBalance(key){
@@ -3861,9 +3892,36 @@ function trackedBalance(key){
   return {bal,last};
 }
 function fdAccounts(){ const a=new Set(); txList().forEach(t=>{ if(t.cat==="Fixed deposit"){ const m=(t.merchant||"").match(/••\s?(\d{2})/); if(m) a.add(m[1]); } }); return a; }
+function latestHnbAudSnapshot(records){
+  let latest=null;
+  for(const t of records){
+    if(!live(t)||t.bank!=="HNB"||t.isFd||t.cat==="Fixed deposit")continue;
+    const reported=smsBalanceInfo(t.raw);
+    const currency=reported?.cur||t.balanceCur||t.cur||"LKR";
+    if(currency!=="AUD")continue;
+    const value=reported?.amount??t.balance;
+    if(value==null||!Number.isFinite(Number(value)))continue;
+    const timestamp=(t.raw?bankAlertTimestamp(t.raw):null)??t.balanceAt??t.ts;
+    if(!Number.isFinite(Number(timestamp)))continue;
+    const candidate={bank:"HNB",cur:"AUD",acct:t.acct||"",balance:Number(value),ts:Number(timestamp),u:Number(t.u)||0};
+    if(!latest||candidate.ts>latest.ts||(candidate.ts===latest.ts&&candidate.u>latest.u))latest=candidate;
+  }
+  return latest;
+}
+function chooseHnbAudBalance(records,manual){
+  const sms=latestHnbAudSnapshot(records);
+  const hasManual=live(manual)&&manual.balance!=null&&Number.isFinite(Number(manual.balance));
+  const manualAt=Number(manual?.at)||0;
+  // Manual totals are snapshots, not permanent overrides of the bank's future SMS.
+  if(hasManual&&(!sms||manualAt>sms.ts))return {bank:"HNB",acct:sms?.acct||"",cur:"AUD",balance:Number(manual.balance),ts:manualAt,manualBalance:true};
+  return sms;
+}
 function balances(){
-  const snapshots={},fdA=fdAccounts();
-  txList().forEach(t=>{
+  const snapshots={},fdA=fdAccounts(),records=txList();
+  records.forEach(t=>{
+    const declared= t.raw?smsBalanceInfo(t.raw)?.cur:null;
+    const balanceCurrency=declared||t.balanceCur||t.cur||"LKR";
+    if(t.bank==="HNB"&&(balanceCurrency==="AUD"||balanceCurrency!==(t.cur||"LKR")))return;
     if(t.balance==null||(t.acct&&fdA.has(t.acct)))return;
     const currency=t.cur||"LKR",acct=displayAccountId(t.bank,t.acct,currency);
     const key=t.bank+"|"+acct+"|"+currency;
@@ -3878,18 +3936,9 @@ function balances(){
        (confirmed===currentConfirmed&&(t.ts>current.ts||(t.ts===current.ts&&(t.u||0)>(current.u||0)))))
       snapshots[key]=Object.assign({},t,{acct,cur:currency,confirmed});
   });
-  // An explicit HNB AUD total is a bank-balance snapshot, not a salary credit.
-  // It takes priority over older SMS snapshots and appears only once.
-  const aud=live(S.cfg.audBankBalance)?S.cfg.audBankBalance:null;
-  const audPrevious=Object.values(snapshots).filter(t=>t.bank==="HNB"&&t.cur==="AUD").sort((a,b)=>b.ts-a.ts)[0];
-  if(aud&&Number.isFinite(Number(aud.balance))&&Number.isFinite(Number(aud.rate))){
-    for(const key of Object.keys(snapshots))if(snapshots[key].bank==="HNB"&&snapshots[key].cur==="AUD")delete snapshots[key];
-  }
   const out=Object.values(snapshots).map(t=>({bank:t.bank,acct:t.acct,cur:t.cur,balance:t.balance,ts:t.ts,lkr:t.balance*rateFor(t.cur)}));
-  if(aud&&Number.isFinite(Number(aud.balance))&&Number.isFinite(Number(aud.rate))){
-    out.push({bank:"HNB",acct:audPrevious?.acct||"",cur:"AUD",balance:Number(aud.balance),ts:aud.at||Date.now(),
-      lkr:Number(aud.balance)*Number(aud.rate),manualBalance:true});
-  }
+  const aud=chooseHnbAudBalance(records,S.cfg.audBankBalance);
+  if(aud)out.push(Object.assign({},aud,{lkr:aud.balance*rateFor("AUD")}));
   const trackedKeys=new Set();
   Object.keys(S.tracked||{}).sort((x,y)=>(x==="HNB|19"?-1:y==="HNB|19"?1:0)).forEach(k=>{
     if(k==="Cash|")return;
@@ -4785,14 +4834,16 @@ function openSmsReview(id){
 
 function openManualAudBalance(){
  const saved=live(S.cfg.audBankBalance)?S.cfg.audBankBalance:null;
- const current=saved?.balance??balances().find(a=>a.bank==="HNB"&&a.cur==="AUD")?.balance??"";
+ const current=balances().find(a=>a.bank==="HNB"&&a.cur==="AUD")?.balance??"";
+ const latest=latestHnbAudSnapshot(txList());
  const rate=saved?.rate??rateFor("AUD");
  openSheet('<h2>HNB AUD bank balance</h2>'+
-  '<p class="note">Enter the total amount currently in your HNB AUD account. This updates Overview and Savings without creating an income or expense.</p>'+
+  '<p class="note">Enter the total in your HNB AUD account. Newer bank SMS balances automatically replace older manual totals. Your exchange rate stays separate.</p>'+
   '<label class="field"><span>Total AUD in bank</span><input id="audTotal" class="inp num" inputmode="decimal" value="'+(current!==""?esc(fmt(current,2)):"")+'" placeholder="0.00"></label>'+
   '<label class="field"><span>1 AUD in LKR</span><input id="audRate" class="inp num" inputmode="decimal" value="'+(rate?esc(fmt(rate,2)):"")+'" placeholder="e.g. 200.00"></label>'+
   '<div class="pocket-aud-preview" id="audPreview" aria-live="polite"></div>'+
-  '<button class="btn full" id="audSave">Save bank balance</button>');
+  '<button class="btn full" id="audSave">Save bank balance</button>'+
+  (latest?'<button class="btn soft full" id="audUseSms" style="margin-top:10px">Use latest SMS balance · AUD '+fmt(latest.balance,2)+'</button>':''));
  const preview=()=>{
   const total=Number(String($("audTotal").value).replace(/,/g,""));
   const fx=Number(String($("audRate").value).replace(/,/g,""));
@@ -4802,6 +4853,12 @@ function openManualAudBalance(){
  $("audTotal").addEventListener("input",preview);
  $("audRate").addEventListener("input",preview);
  preview();
+ if($("audUseSms"))$("audUseSms").onclick=()=>{
+  const bank=latestHnbAudSnapshot(txList());if(!bank)return toast("No bank SMS balance available");
+  const keep=Number(saved?.rate)||rateFor("AUD");
+  if(!put("cfg",{id:"audBankBalance",balance:bank.balance,rate:keep,at:bank.ts}))return;
+  closeSheet();toast("Latest SMS balance restored");render();
+ };
  $("audSave").onclick=()=>{
   const raw=String($("audTotal").value).replace(/,/g,"").trim();
   const fxRaw=String($("audRate").value).replace(/,/g,"").trim();
@@ -4856,12 +4913,12 @@ function openPaste(){
 }
 
 $("pocketProtectStorage").onclick=async()=>{try{if(!navigator.storage?.persist){toast("Browser storage protection is unavailable");return;}const granted=await navigator.storage.persist();toast(granted?"Offline storage protection enabled":"Browser did not grant extra protection. Keep cloud sync on.");}catch(e){toast("Storage protection unavailable on this device");}};
-$("exp").onclick=()=>{ const data=JSON.stringify({app:"pocket-ledger",version:APP_VERSION,exported:new Date().toISOString(),tx:S.tx,fd:S.fd,skip:S.skip,rules:S.rules,rate:S.rate,fit:S.fit,cfg:S.cfg.fitMembership?{fitMembership:S.cfg.fitMembership}:{}},null,1);
+$("exp").onclick=()=>{ const data=JSON.stringify({app:"pocket-ledger",version:APP_VERSION,exported:new Date().toISOString(),tx:S.tx,fd:S.fd,skip:S.skip,rules:S.rules,rate:S.rate,fit:S.fit,cfg:Object.fromEntries(["fitMembership","cashWalletBalance","audBankBalance"].filter(k=>S.cfg[k]).map(k=>[k,S.cfg[k]]))},null,1);
   const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([data],{type:"application/json"})); a.download="sappy-pocket-"+ymd(Date.now())+".json"; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),4000); };
 $("impBtn").onclick=()=>$("imp").click();
 $("imp").onchange=async e=>{ const f=e.target.files[0]; if(!f) return; try{ const d=JSON.parse(await f.text()); let n=0;
   ["tx","fd","skip","fit"].forEach(k=>Object.values(d[k]||{}).forEach(o=>{ const l=S[k][o.id]; if(!l||(o.u||0)>(l.u||0)){ S[k][o.id]=o; S.dirty[k+":"+o.id]=1; n++; } }));
-  if(d.cfg&&d.cfg.fitMembership){const o=d.cfg.fitMembership,l=S.cfg.fitMembership;if(!l||(o.u||0)>(l.u||0)){S.cfg.fitMembership=o;S.dirty["cfg:fitMembership"]=1;n++;}} Object.assign(S.rules,d.rules||{}); persist(); render(); queueSync(); toast("Restored "+n+" records"); }catch(err){ toast("That file isn’t a Pocket Ledger backup"); } e.target.value=""; };
+  for(const k of ["fitMembership","cashWalletBalance","audBankBalance"]){const o=d.cfg?.[k],l=S.cfg[k];if(o&&o.id===k&&(!l||(o.u||0)>(l.u||0))){S.cfg[k]=o;S.dirty["cfg:"+k]=1;n++;}} Object.assign(S.rules,d.rules||{}); persist(); render(); queueSync(); toast("Restored "+n+" records"); }catch(err){ toast("That file isn’t a Pocket Ledger backup"); } e.target.value=""; };
 
 document.querySelectorAll("#theme button").forEach(b=>b.onclick=()=>{ S.theme=b.dataset.t; persist(); applyTheme(); renderSettings(); });
 function applyTheme(){ document.documentElement.setAttribute("data-theme",S.theme||"dark");
